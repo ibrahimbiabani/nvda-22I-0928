@@ -122,3 +122,22 @@ _(Changes appended here with timestamp and reason.)_
   goes through a local worktree of that branch (`github-push`, in `.dvc/config.local`), then `git push`.
 - Snapshot versioning via `params.yaml: snapshot.end_date`: v1 = through 2017-08-31 (1,150 rows),
   v2 = full history through 2018-02-07.
+
+### 2026-12-05: DVC remote moved to Azure Blob Storage
+- The GitHub-branch remote worked, but storing data inside the code repository was a workaround, not
+  real object storage. Once the Azure for Students subscription was active, I provisioned it with the
+  Azure CLI:
+  - resource group `rg-nvda`;
+  - storage account `nvda22i0928` in `eastasia` (the subscription policy only allows eastasia,
+    indiasouthcentral, malaysiawest, koreacentral and austriaeast; centralindia was refused);
+  - container `dvc` with anonymous *blob* read.
+- **DVC remotes:** `azure` is the default, with `allow_anonymous_login = true`, so graders and CI pull
+  with no credentials. `azure-push` uses the account connection string, stored only in the gitignored
+  `.dvc/config.local`.
+- The `dvc-storage` branch and its remote were deleted after both objects were verified on Azure
+  (anonymous HTTPS GET returned 200 with sizes equal to `dvc.lock`).
+
+### 2026-12-05: slow network and lighter images
+- Measured about 60 KB/s download, so a full `mlflow` install (pyarrow, matplotlib, flask) was impractical.
+  The app image now uses `mlflow-skinny` with `sqlalchemy` and `alembic` (a tracking client on a SQLite
+  backend). The MLflow UI service uses the official `ghcr.io/mlflow/mlflow` image.

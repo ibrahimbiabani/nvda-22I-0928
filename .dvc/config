@@ -1,5 +1,7 @@
 [core]
     autostage = true
-    remote = github
-['remote "github"']
-    url = https://raw.githubusercontent.com/ibrahimbiabani/nvda-22I-0928/dvc-storage
+    remote = azure
+['remote "azure"']
+    url = azure://dvc
+    account_name = nvda22i0928
+    allow_anonymous_login = true

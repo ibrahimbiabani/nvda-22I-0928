@@ -109,21 +109,15 @@ Each step records what was done, why, how it was verified, and the commit that c
 - `dvc init`; raw CSV tracked with `dvc add` ([data/raw/all_stocks_5yr.csv.dvc](data/raw/all_stocks_5yr.csv.dvc)).
 - [dvc.yaml](dvc.yaml) stage `extract_nvda` (deps: raw CSV, script, validator; param
   `snapshot.end_date`; output `data/nvda.csv`; metrics `evidence/data_manifest.json`).
-- **Online remote:** the `dvc-storage` branch of this repo holds the DVC cache. The default remote reads
-  it from `https://raw.githubusercontent.com/ibrahimbiabani/nvda-22I-0928/dvc-storage`, with no
-  credentials needed.
 - **Snapshot v1** (initial training snapshot): `end_date: 2017-08-31` → 1,150 rows, md5
   `567e4acd…`, sha256 `d2028ab0…` (see `dvc.lock` and `evidence/data_manifest.json`).
-
-**Why GitHub for storage:** Azure and DagsHub were tried first. DagsHub registration was closed, and an
-Azure account couldn't be created within the lab time. GitHub raw HTTPS needs no extra account and is
-publicly readable by graders and CI.
+- **First remote (temporary):** an orphan `dvc-storage` branch of this repo, read over
+  raw.githubusercontent.com. It was used while Azure access was being set up and later replaced
+  (see Step 6).
 
 **Verification**
 - `dvc push` uploaded 2 objects. `curl` on the raw URL of the v1 object returned HTTP 200 with
   50,282 bytes, matching `dvc.lock`.
-
-**How to retrieve the data:** `pip install dvc && dvc pull` (any revision: `git checkout <rev> && dvc pull`).
 
 ### Step 4: Features, model selection, quality gate and model registry
 
@@ -235,3 +229,27 @@ passed and `nvda-v1` was promoted.
   - labels settled, evidence delivered with receipts, and no token in the logs.
 - Replay mode without credentials fails clearly; offline mode never builds an API client.
 - `pytest`: **41 passed**.
+
+### Step 6: DVC remote on Azure Blob Storage (provisioned with the Azure CLI)
+
+**What**
+- Installed the Azure CLI, signed in (`az login`, then MFA via a claims challenge), selected my own
+  Azure for Students subscription and registered the `Microsoft.Storage` provider.
+- `az group create -n rg-nvda`. The first `az storage account create` in `centralindia` was refused by
+  the subscription's allowed-regions policy. Reading the policy assignment showed the permitted regions
+  (eastasia, indiasouthcentral, malaysiawest, koreacentral, austriaeast), so I created storage account
+  **`nvda22i0928` in `eastasia`** (Standard_LRS, StorageV2, TLS 1.2, HTTPS only, blob public access allowed).
+- `az storage container create -n dvc --public-access blob`: anonymous read for blobs only (no listing).
+- [.dvc/config](.dvc/config): default remote `azure` = `azure://dvc`, `account_name = nvda22i0928`,
+  `allow_anonymous_login = true`. The push credential (connection string) is only in the gitignored
+  `.dvc/config.local` as remote `azure-push`. It was written there directly from `az` and never printed.
+- `dvc push -r azure-push` uploaded both objects (raw CSV and NVDA v1). The temporary GitHub branch
+  remote was then removed.
+
+**Verification**
+- Anonymous `curl` (no credentials): v1 snapshot → HTTP 200, 50,282 bytes; raw CSV → HTTP 200,
+  29,580,549 bytes. Both equal the sizes in `dvc.lock` / `.dvc`.
+- CI job `test` runs `dvc pull data/nvda.csv` on a clean GitHub runner with no secrets.
+
+**How to retrieve the data:** `pip install "dvc[azure]" && dvc pull`. For any revision:
+`git checkout <rev> && dvc pull`.
