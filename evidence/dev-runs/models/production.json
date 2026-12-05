@@ -1,0 +1,47 @@
+{
+  "evidence": {
+    "trigger": {
+      "dataset": "nvda.csv",
+      "file_sha256": "7d6111d0d9ec78b6b310038e1a65dd78ac76769dde5d3c96e46cdef531e17d48",
+      "git_rev": "7e3445c",
+      "type": "new_data_snapshot_v2"
+    }
+  },
+  "history": [
+    {
+      "evidence": {
+        "trigger": {
+          "dataset": "nvda.csv",
+          "file_sha256": "d2028ab0fd1263b7ef7f612812f23a9bbd64f824a104576d2df813078edc51ef",
+          "git_rev": "8245b04",
+          "type": "manual_initial_training"
+        }
+      },
+      "previous": null,
+      "promoted_utc": "2026-12-05T06:10:59Z",
+      "reason": "quality gate passed",
+      "sha256": "f790f869304a83e3d8120f36d14925cdd03252fa7e9efd49cb1033c46692f51d",
+      "version": "nvda-v1"
+    },
+    {
+      "evidence": {
+        "trigger": {
+          "dataset": "nvda.csv",
+          "file_sha256": "7d6111d0d9ec78b6b310038e1a65dd78ac76769dde5d3c96e46cdef531e17d48",
+          "git_rev": "7e3445c",
+          "type": "new_data_snapshot_v2"
+        }
+      },
+      "previous": "nvda-v1",
+      "promoted_utc": "2026-12-05T06:21:21Z",
+      "reason": "quality gate passed",
+      "sha256": "25c50326c5fcb4041db018d0b56ff0997f3c977e65be545ec6a56b15bdf1a852",
+      "version": "nvda-v2"
+    }
+  ],
+  "previous": "nvda-v1",
+  "promoted_utc": "2026-12-05T06:21:21Z",
+  "reason": "quality gate passed",
+  "sha256": "25c50326c5fcb4041db018d0b56ff0997f3c977e65be545ec6a56b15bdf1a852",
+  "version": "nvda-v2"
+}

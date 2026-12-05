@@ -1,0 +1,145 @@
+{
+  "candidate": "logreg_c0.01",
+  "created_utc": "2026-12-05T06:10:54Z",
+  "data_sha256": "368963fde00c2567548f614e428eaeb5281779271674d368a9c7ed508e904090",
+  "data_version": "dvc-md5:567e4acd32f97502f1f0a877662f15de",
+  "fallback_baseline": false,
+  "features": [
+    "ret_1",
+    "ret_2",
+    "ret_5",
+    "ret_10",
+    "ret_20",
+    "vol_5",
+    "vol_20",
+    "range_hl",
+    "body_oc",
+    "sma_gap_10",
+    "sma_gap_20",
+    "vol_z20",
+    "up_rate_20"
+  ],
+  "gate": {
+    "baseline": {
+      "accuracy": 0.5333333333333333,
+      "balanced_accuracy": 0.5,
+      "brier": 0.25286111111111115,
+      "log_loss": 0.6991188006340833,
+      "n": 60,
+      "roc_auc": 0.49441964285714285,
+      "up_rate": 0.5333333333333333
+    },
+    "candidate": {
+      "accuracy": 0.5333333333333333,
+      "balanced_accuracy": 0.5,
+      "brier": 0.2483932391282631,
+      "log_loss": 0.6897084239923953,
+      "n": 60,
+      "roc_auc": 0.5412946428571429,
+      "up_rate": 0.5333333333333333
+    },
+    "candidate_fit_through": "2017-06-07",
+    "checks": {
+      "brier_vs_baseline": true,
+      "probabilities_valid": true
+    },
+    "criteria": {
+      "holdout_rows": 60,
+      "max_brier_vs_baseline_ratio": 1.02,
+      "max_brier_vs_incumbent_margin": 0.005
+    },
+    "holdout_first": "2017-06-07",
+    "holdout_last": "2017-08-30",
+    "holdout_rows": 60,
+    "passed": true
+  },
+  "lambda": 0.5,
+  "metrics": {
+    "gate": {
+      "baseline": {
+        "accuracy": 0.5333333333333333,
+        "balanced_accuracy": 0.5,
+        "brier": 0.25286111111111115,
+        "log_loss": 0.6991188006340833,
+        "n": 60,
+        "roc_auc": 0.49441964285714285,
+        "up_rate": 0.5333333333333333
+      },
+      "candidate": {
+        "accuracy": 0.5333333333333333,
+        "balanced_accuracy": 0.5,
+        "brier": 0.2483932391282631,
+        "log_loss": 0.6897084239923953,
+        "n": 60,
+        "roc_auc": 0.5412946428571429,
+        "up_rate": 0.5333333333333333
+      },
+      "candidate_fit_through": "2017-06-07",
+      "checks": {
+        "brier_vs_baseline": true,
+        "probabilities_valid": true
+      },
+      "criteria": {
+        "holdout_rows": 60,
+        "max_brier_vs_baseline_ratio": 1.02,
+        "max_brier_vs_incumbent_margin": 0.005
+      },
+      "holdout_first": "2017-06-07",
+      "holdout_last": "2017-08-30",
+      "holdout_rows": 60,
+      "passed": true
+    },
+    "selection_summary": {
+      "baseline_walk_forward_brier": 0.25101,
+      "holdout": {
+        "baseline": {
+          "accuracy": 0.5088757396449705,
+          "balanced_accuracy": 0.4835164835164835,
+          "brier": 0.2541337935568705,
+          "log_loss": 0.701642957946475,
+          "n": 169,
+          "roc_auc": 0.4501972386587772,
+          "up_rate": 0.5384615384615384
+        },
+        "first_date": "2016-12-29",
+        "last_date": "2017-08-30",
+        "model": {
+          "accuracy": 0.5384615384615384,
+          "balanced_accuracy": 0.5,
+          "brier": 0.24916579938588315,
+          "log_loss": 0.6914296339888157,
+          "n": 169,
+          "roc_auc": 0.47774020850943927,
+          "up_rate": 0.5384615384615384
+        }
+      },
+      "lambda": 0.5,
+      "selected": "logreg_c0.01",
+      "walk_forward_brier": {
+        "hgb_small": 0.24964,
+        "logreg_c0.01": 0.24839,
+        "logreg_c0.1": 0.24914,
+        "logreg_c1": 0.24941
+      }
+    }
+  },
+  "mlflow_error": null,
+  "mlflow_run_id": "0cb4d1a11649410d928f4fd214be23fa",
+  "model_path": "runtime/models/versions/nvda-v1/model.joblib",
+  "model_sha256": "f790f869304a83e3d8120f36d14925cdd03252fa7e9efd49cb1033c46692f51d",
+  "promoted_utc": "2026-12-05T06:10:59Z",
+  "spec": {
+    "C": 0.01,
+    "family": "logreg"
+  },
+  "stage": "production",
+  "train_rows": 1129,
+  "trained_through": "2017-08-31",
+  "trigger": {
+    "dataset": "nvda.csv",
+    "file_sha256": "d2028ab0fd1263b7ef7f612812f23a9bbd64f824a104576d2df813078edc51ef",
+    "git_rev": "8245b04",
+    "type": "manual_initial_training"
+  },
+  "version": "nvda-v1"
+}
