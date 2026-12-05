@@ -1,0 +1,23 @@
+# Slack alert scenarios, replays mock-02/mock-03 (faults,shift,flaky; 30 events) 2026-12-05T07:39Z
+# Each alert below was raised by Prometheus from real app metrics and routed by Alertmanager to Slack #nvda-alerts.
+
+## Prometheus alerts (name state activeAt)
+NVDADataQualityFailure warning firing 2026-12-05T07:26:34Z | Malformed bars in the NVDA snapshot
+NVDADriftDetected warning firing 2026-12-05T07:34:04Z | Data or performance drift detected for NVDA
+NVDASubmissionFailures critical firing 2026-12-05T07:28:44Z | Prediction submissions failing
+NVDACandidateRejected info firing 2026-12-05T07:29:34Z | Retrained candidate rejected or failed; incumbent model still serving
+
+## Cause of each alert (from the agent trace / metrics)
+NVDADataQualityFailure  <- evt-0003 null close (INVALID_DATA abstention) and evt-0006 negative volume in an earlier row
+NVDASubmissionFailures  <- 5 injected HTTP 503 on POST /v1/predictions (all retried with the identical payload; 30/30 accepted)
+NVDACandidateRejected   <- first raised by the rejected drift retrain at mock-02 evt-0018 (07:29); kept firing by the mock-03 evt-0022 rejection (Brier 0.2546 > incumbent 0.2493 + 0.005), incumbent nvda-v7 kept serving
+NVDADriftDetected       <- KS drift from evt-0017 (volatility x3 / volume x4 shift); retrains at evt-0017 (promoted v7) and evt-0027 (promoted v9)
+NVDAAppDown             <- earlier live test (container stopped/started), see slack_delivery.txt
+
+## Alertmanager Slack counters (cumulative since Alertmanager start)
+alertmanager_notifications_failed_total{integration="slack",reason="clientError"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="contextCanceled"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="contextDeadlineExceeded"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="other"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="serverError"} 0
+alertmanager_notifications_total{integration="slack"} 8

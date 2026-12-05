@@ -149,3 +149,11 @@ _(Changes appended here with timestamp and reason.)_
   `make train` on replay-visible data, `DATA_MODE` auto-detection from instructor credentials, and
   archiving superseded MLflow runs.
 - Left for the lab: the individualized exercise (`challenge.md`), issued by the instructor during the lab.
+
+### 2026-12-05: public demo and alert-scenario coverage
+- Added a public read-only deployment (Azure Container Instances, offline mode) so the instructor can
+  inspect inference for a week. Offline start-up now publishes an inference on the latest dataset bar
+  at `/prediction/latest`.
+- Ran a second scenario replay (`faults,shift,flaky`, 30 events) to show Slack delivery for every
+  alert type, not only app down/up. This found and fixed the per-session warm-up bug (DECISIONS.md §8,
+  item 9).

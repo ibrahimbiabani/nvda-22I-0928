@@ -1,0 +1,68 @@
+# Public deployment check 2026-12-05T07:35Z
+# Azure Container Instances, eastasia, image ghcr.io/ibrahimbiabani/nvda-22i-0928:sha-fb81c9f, DATA_MODE=offline
+# URL: http://nvda-22i-0928.eastasia.azurecontainer.io:8000
+
+GET / -> 200
+{"service":"NVDA market intelligence","roll_no":"22I-0928","mode":"offline","endpoints":["/health","/ready","/prediction/latest","/metrics","/agent/status","/docs"],"note":"Simulated research service, not investment advice."}
+
+GET /health -> 200
+{"status":"ok","roll_no":"22I-0928"}
+
+GET /ready -> 200
+{"ready":true,"model_version":"nvda-v1"}
+
+GET /agent/status -> 200
+{"roll_no":"22I-0928","last_event_id":null,"state":"OFFLINE_READY","last_action":"PREDICT","model_version":"nvda-v1","drift_detected":false,"last_receipt_id":null,"mode":"offline","retraining":false,"evidence_outbox_pending":0}
+
+GET /prediction/latest -> 200
+{"schema_version":"1.0","roll_no":"22I-0928","session_id":null,"event_id":null,"symbol":"NVDA","as_of":"2018-02-07","target_date":null,"status":"PREDICTED","direction":"UP","probability_up":0.586863,"model_version":"nvda-v1","model_sha256":"dbfea57250c9014ea921d01a55f1e3f10eaacd13effce8eaeb694d41a6a42a29","trained_through":"2018-02-07","data_sha256":"6037638e0fd9636d2809a520d7210c8c74c55f47d76f0d87f249b85ff44acbd8","drift_detected":false,"reason_code":"OK"}
+
+GET /metrics (excerpt)
+nvda_predictions_total{status="PREDICTED"} 0.0
+nvda_predictions_total{status="ABSTAINED"} 0.0
+nvda_predictions_created{status="PREDICTED"} 1.796456090111154e+09
+nvda_predictions_created{status="ABSTAINED"} 1.7964560901111703e+09
+nvda_data_validation_failures_total 0.0
+nvda_data_validation_failures_created 1.7964560901109967e+09
+nvda_drift_detected 0.0
+nvda_model_retrains_total{outcome="promoted"} 1.0
+nvda_model_retrains_total{outcome="rejected"} 0.0
+nvda_model_retrains_total{outcome="failed"} 0.0
+nvda_model_retrains_total{outcome="blocked"} 0.0
+nvda_model_retrains_created{outcome="promoted"} 1.79645609011118e+09
+nvda_model_retrains_created{outcome="rejected"} 1.7964560901111877e+09
+nvda_model_retrains_created{outcome="failed"} 1.796456090111197e+09
+nvda_model_retrains_created{outcome="blocked"} 1.7964560901112044e+09
+nvda_prediction_latency_seconds_bucket{le="0.05"} 0.0
+nvda_prediction_latency_seconds_bucket{le="0.1"} 0.0
+nvda_prediction_latency_seconds_bucket{le="0.25"} 0.0
+nvda_prediction_latency_seconds_bucket{le="0.5"} 0.0
+nvda_prediction_latency_seconds_bucket{le="1.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="2.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="5.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="10.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="20.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="40.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="60.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="90.0"} 0.0
+nvda_prediction_latency_seconds_bucket{le="+Inf"} 0.0
+nvda_prediction_latency_seconds_count 0.0
+nvda_prediction_latency_seconds_sum 0.0
+nvda_prediction_latency_seconds_created 1.796456090111055e+09
+nvda_submission_failures_total 0.0
+nvda_submission_failures_created 1.796456090111105e+09
+nvda_snapshot_invalid_rows 0.0
+nvda_drift_statistic 0.0
+nvda_drift_min_p_value 0.0
+nvda_performance_drift_detected 0.0
+nvda_matured_predictions 0.0
+nvda_last_probability_up 0.586863
+nvda_model_info{candidate="logreg_c0.01",sha256="dbfea57250c9014ea921d01a55f1e3f10eaacd13effce8eaeb694d41a6a42a29",trained_through="2018-02-07",version="nvda-v1"} 1.0
+nvda_model_promoted_timestamp_seconds 1.796456104e+09
+nvda_ready 1.0
+nvda_evidence_outbox_pending 0.0
+nvda_evidence_failures_total 0.0
+nvda_evidence_failures_created 1.7964560901115406e+09
+nvda_last_event_processed_timestamp_seconds 0.0
+nvda_poll_errors_total 0.0
+nvda_poll_errors_created 1.7964560901115618e+09

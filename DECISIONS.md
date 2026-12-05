@@ -140,3 +140,15 @@ not a trading system.
    against the baseline's 0.2578. It predicted UP every time, during a period with a 47% up-rate. With
    n = 19 this is noise-level, so I did not retune thresholds on it. Doing so would overfit a tiny
    window, and the frozen policy is chosen from walk-forward folds.
+9. **The warm-up flag was global, not per session (found in replay #2).** A second mock session on the
+   same volumes skipped its warm-up. The serving model had been trained past that session's start, so
+   the leakage guard correctly abstained (`MODEL_UNAVAILABLE`) on every event, but nothing realigned the
+   model. The same would have happened to the graded session after any rehearsal on the same volumes.
+   **Fix:** warm-up, event sequence, cooldown and pending-retrain keys are now scoped to `SESSION_ID`.
+   A regression test fails on the old code and passes on the new.
+10. **Public demo platform.** I chose Azure Container Instances over Container Apps and over Kubernetes
+    on a cloud provider. It is one resource, uses the already-registered Azure for Students
+    subscription in an allowed region, and pulls the public GHCR image with no registry secret. It runs
+    offline mode only, so a public endpoint can never submit to the instructor API. The cost is about 1
+    vCPU and 1.5 GB for a week. The trade-off is no persistent volume, accepted because a restart
+    retrains deterministically from the md5-checked DVC data.

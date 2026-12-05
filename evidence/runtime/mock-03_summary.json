@@ -1,0 +1,134 @@
+{
+ "session": "mock-03",
+ "scenario": "faults,shift,flaky",
+ "events": 30,
+ "decisions": {
+  "PREDICTED/OK": 29,
+  "ABSTAINED/INVALID_DATA": 1
+ },
+ "submission_attempts_by_http_status": {
+  "201": 30,
+  "503": 5
+ },
+ "evidence_records_received_by_mock": 167,
+ "lifecycle": [
+  {
+   "event_id": null,
+   "action": "TRAIN",
+   "outcome": "COMPLETED",
+   "trigger": "warmup_cutoff_alignment"
+  },
+  {
+   "event_id": null,
+   "action": "QUALITY_CHECK",
+   "outcome": "PASS",
+   "candidate_brier": 0.2484,
+   "baseline_brier": 0.2529,
+   "incumbent_brier": 0.2465
+  },
+  {
+   "event_id": null,
+   "action": "PROMOTE",
+   "outcome": "PROMOTED",
+   "old": "nvda-v3",
+   "new": "nvda-v6"
+  },
+  {
+   "event_id": "evt-0017",
+   "action": "RETRAIN_REQUESTED",
+   "outcome": "RETRAIN_REQUESTED",
+   "trigger": "drift"
+  },
+  {
+   "event_id": "evt-0017",
+   "action": "TRAIN",
+   "outcome": "COMPLETED",
+   "trigger": "drift"
+  },
+  {
+   "event_id": "evt-0017",
+   "action": "QUALITY_CHECK",
+   "outcome": "PASS",
+   "candidate_brier": 0.2548,
+   "baseline_brier": 0.2498,
+   "incumbent_brier": 0.2533
+  },
+  {
+   "event_id": "evt-0017",
+   "action": "PROMOTE",
+   "outcome": "PROMOTED",
+   "old": "nvda-v6",
+   "new": "nvda-v7"
+  },
+  {
+   "event_id": "evt-0022",
+   "action": "RETRAIN_REQUESTED",
+   "outcome": "RETRAIN_REQUESTED",
+   "trigger": "drift"
+  },
+  {
+   "event_id": "evt-0022",
+   "action": "TRAIN",
+   "outcome": "COMPLETED",
+   "trigger": "drift"
+  },
+  {
+   "event_id": "evt-0022",
+   "action": "QUALITY_CHECK",
+   "outcome": "FAIL",
+   "candidate_brier": 0.2546,
+   "baseline_brier": 0.2529,
+   "incumbent_brier": 0.2493
+  },
+  {
+   "event_id": "evt-0022",
+   "action": "REJECT",
+   "outcome": "REJECTED"
+  },
+  {
+   "event_id": "evt-0027",
+   "action": "RETRAIN_REQUESTED",
+   "outcome": "RETRAIN_REQUESTED",
+   "trigger": "drift"
+  },
+  {
+   "event_id": "evt-0027",
+   "action": "TRAIN",
+   "outcome": "COMPLETED",
+   "trigger": "drift"
+  },
+  {
+   "event_id": "evt-0027",
+   "action": "QUALITY_CHECK",
+   "outcome": "PASS",
+   "candidate_brier": 0.2519,
+   "baseline_brier": 0.2522,
+   "incumbent_brier": 0.2474
+  },
+  {
+   "event_id": "evt-0027",
+   "action": "PROMOTE",
+   "outcome": "PROMOTED",
+   "old": "nvda-v7",
+   "new": "nvda-v9"
+  }
+ ],
+ "agent_actions": {
+  "FETCH:WARMUP": 1,
+  "TRAIN:COMPLETED": 4,
+  "QUALITY_CHECK:PASS": 3,
+  "PROMOTE:PROMOTED": 3,
+  "FETCH:OK": 30,
+  "VALIDATE:PASS": 27,
+  "DRIFT_CHECK:NOT_DETECTED": 16,
+  "PREDICT:UP": 29,
+  "SUBMIT:ACCEPTED": 30,
+  "VALIDATE:FAIL": 3,
+  "ABSTAIN:INVALID_DATA": 1,
+  "DRIFT_CHECK:DETECTED": 14,
+  "RETRAIN_REQUESTED:RETRAIN_REQUESTED": 3,
+  "QUALITY_CHECK:FAIL": 1,
+  "REJECT:REJECTED": 1,
+  "FETCH:FINISHED": 1
+ }
+}

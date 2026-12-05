@@ -1,0 +1,54 @@
+# Public read-only demo of the service on Azure Container Instances (offline mode).
+#   az container create -g rg-nvda --file deploy/azure-aci.yaml
+# The image is the CI-published GHCR image. At start-up the container fetches the DVC-tracked
+# dataset (data/nvda.csv, md5 from dvc.lock) anonymously from the project's Azure Blob DVC remote,
+# trains/gates/promotes a model, and serves the API. Offline mode never contacts the instructor API.
+# No secrets are used: the image is public and the DVC remote allows anonymous read.
+apiVersion: 2019-12-01
+location: eastasia
+name: nvda-22i-0928
+type: Microsoft.ContainerInstance/containerGroups
+properties:
+  osType: Linux
+  restartPolicy: Always
+  ipAddress:
+    type: Public
+    dnsNameLabel: nvda-22i-0928
+    ports:
+      - protocol: TCP
+        port: 8000
+  containers:
+    - name: app
+      properties:
+        image: ghcr.io/ibrahimbiabani/nvda-22i-0928:IMAGE_TAG
+        ports:
+          - port: 8000
+        resources:
+          requests:
+            cpu: 1.0
+            memoryInGB: 1.5
+        environmentVariables:
+          - {name: ROLL_NO, value: "22I-0928"}
+          - {name: DATA_MODE, value: offline}
+          - {name: DATASET_PATH, value: /data/nvda.csv}
+          - {name: EVIDENCE_PATH, value: /evidence}
+          - {name: MODELS_PATH, value: /models}
+          - {name: MLFLOW_TRACKING_URI, value: "sqlite:////mlruns/mlflow.db"}
+          - {name: DVC_DATA_URL, value: "https://nvda22i0928.blob.core.windows.net/dvc/files/md5/42/b763422347afac23e5491c4f9b03a7"}
+        command:
+          - sh
+          - -c
+          - >-
+            mkdir -p /data /evidence /models /mlruns &&
+            python -c "import os,hashlib,urllib.request as u; b=u.urlopen(os.environ['DVC_DATA_URL'],timeout=60).read();
+            assert hashlib.md5(b).hexdigest()=='42b763422347afac23e5491c4f9b03a7', 'dataset md5 mismatch';
+            open('/data/nvda.csv','wb').write(b); print('dataset ok', len(b))" &&
+            exec python -m nvda.main
+        livenessProbe:
+          httpGet: {path: /health, port: 8000}
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          httpGet: {path: /ready, port: 8000}
+          initialDelaySeconds: 30
+          periodSeconds: 15

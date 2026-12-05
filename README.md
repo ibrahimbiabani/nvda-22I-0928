@@ -11,6 +11,7 @@ Assignment spec: [hammadmajeed/mlops_fall_26_open_lab](https://github.com/hammad
 
 ## Contents
 
+- [Live demo (public URL)](#live-demo-public-url)
 - [Quick start](#quick-start)
 - [Testing](#testing)
 - [Training](#training)
@@ -19,6 +20,33 @@ Assignment spec: [hammadmajeed/mlops_fall_26_open_lab](https://github.com/hammad
 - [Limitations](#limitations)
 - [Repository map](#repository-map)
 - [Work log](#work-log)
+
+## Live demo (public URL)
+
+The service runs publicly on Azure Container Instances for instructor review (planned for one week
+from 2026-12-05). It runs in **offline mode**, so it never contacts the instructor API, and serves the
+latest inference on the development data:
+
+| What | URL |
+|---|---|
+| Service index | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/ |
+| Latest inference (prediction envelope) | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/prediction/latest |
+| Health / readiness | [/health](http://nvda-22i-0928.eastasia.azurecontainer.io:8000/health), [/ready](http://nvda-22i-0928.eastasia.azurecontainer.io:8000/ready) |
+| Agent status | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/agent/status |
+| Prometheus metrics | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/metrics |
+| Interactive API docs | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/docs |
+
+- **How it starts:** the container runs the CI-published image (`ghcr.io/ibrahimbiabani/nvda-22i-0928:sha-fb81c9f`).
+  At start-up it downloads the DVC-tracked dataset anonymously from the Azure DVC remote and checks it
+  against the md5 in `dvc.lock`. It then trains, gates and promotes a model, and serves the API.
+  The spec is in [deploy/azure-aci.yaml](deploy/azure-aci.yaml), and a captured response set is in
+  [evidence/deploy/public_endpoints.txt](evidence/deploy/public_endpoints.txt).
+- **Restarts and state:** the restart policy is `Always`, with liveness (`/health`) and readiness
+  (`/ready`) probes. There is no persistent volume, so after a restart the container retrains
+  deterministically from the same DVC data.
+- **Monitoring:** the full monitoring stack (Grafana, Prometheus, Alertmanager to Slack, MLflow UI) runs
+  with `docker compose up` (Quick start). Its evidence is in [evidence/runtime/](evidence/runtime/)
+  and [evidence/alerting/](evidence/alerting/).
 
 ## Quick start
 
@@ -50,7 +78,7 @@ docker compose exec app make test      # inside the deployment
 # or locally: pip install -r requirements.txt && make test
 ```
 
-There are 45 tests: data validation (every malformed type), date and label leakage, prediction contract,
+There are 46 tests: data validation (every malformed type), date and label leakage, prediction contract,
 duplicates and idempotence (including a restart), promotion, rejection and fallback, API endpoints, and
 an end-to-end agent run against the mock API (faults, drift, retrain). CI runs them on every push.
 
@@ -144,6 +172,7 @@ PROMOTE, REJECT, PREDICT, SUBMIT, ABSTAIN, ERROR.
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Tests + DVC pull, then build and publish to GHCR |
 | [dvc.yaml](dvc.yaml), [dvc.lock](dvc.lock), [.dvc/](.dvc/) | Data pipeline and versions |
 | [k8s/](k8s/) | Kubernetes bonus manifests |
+| [deploy/azure-aci.yaml](deploy/azure-aci.yaml) | Public demo deployment (Azure Container Instances) |
 | [evidence/](evidence/) | Model and data manifests, MLflow run export, registry manifests; [evidence/runtime/](evidence/runtime/) holds the Compose replay traces, receipts, rehearsal scoring; [evidence/alerting/](evidence/alerting/) holds Slack delivery |
 | [prompts.jsonl](prompts.jsonl) | AI interaction log |
 | [submission.json](submission.json) / [challenge.md](challenge.md) | Submission metadata / individual exercise |
@@ -167,9 +196,13 @@ Each step records what was done, why, how it was verified, and the commit that c
   `.env.example` with every required key from the spec plus documented optional ones.
 - Started `prompts.jsonl` (AI usage log, required by the spec).
 
-**Why**
+**Why (justification)**
 - The rubric awards marks for an initial plan in Git history and for incremental, traceable
   commits, so planning comes before any code.
+
+**Challenges**
+- **Windows line endings.** Git on Windows rewrites line endings, which can break shell scripts in
+  Linux containers and change hashes. `.gitattributes` forces LF from the first commits.
 
 **Verification**
 - `git log` shows the plan as the first commit; `.env` is ignored (`git check-ignore .env`).
@@ -194,6 +227,24 @@ Each step records what was done, why, how it was verified, and the commit that c
   - `snapshot_sha256`: the spec's canonical JSON hash (`sort_keys`, compact separators,
     `allow_nan=False`, stable date sort). Returns `None` if the snapshot can't be serialised.
 
+**Why (justification)**
+- **Exclude, never repair.** The spec forbids fabricating observations, so a malformed row is recorded
+  as an issue and excluded rather than imputed.
+- **Conflicting duplicates drop the whole date.** There is no way to know which version is true, so
+  keeping either would be a guess.
+- **Hash follows the spec exactly.** The canonical-JSON hash uses the spec's reference `json.dumps`
+  call, so `data_sha256` in each submission can be checked by the instructor byte for byte.
+- **Verbatim extraction with a manifest.** The NVDA subset is copied without cleaning and its
+  provenance (source and output SHA-256) is reproducible.
+
+**Challenges**
+- **The CSV wasn't NVDA-only.** It is a 505-ticker S&P 500 file with an extra `Name` column, not the
+  six-column NVDA file the spec describes. I confirmed with the user that filtering NVDA was intended,
+  then made the filter a versioned, hashed pipeline step instead of a manual edit.
+- **Malformed inputs had to be imagined, not observed.** The development data is clean, so the
+  validator was built from the contract's failure list (null close, duplicate date, negative volume,
+  invalid OHLC) and tested with synthetic bad rows.
+
 **Verification**
 - [tests/test_data.py](tests/test_data.py): 23 tests covering every malformed-row type (null/NaN/string
   close, negative price, negative/fractional volume, bad OHLC, bad dates, missing fields), duplicates,
@@ -210,6 +261,19 @@ Each step records what was done, why, how it was verified, and the commit that c
 - **First remote (temporary):** an orphan `dvc-storage` branch of this repo, read over
   raw.githubusercontent.com. It was used while Azure access was being set up and later replaced
   (see Step 6).
+
+**Why (justification)**
+- **Snapshots from one parameter.** Both snapshots come from one raw file through a single parameter
+  (`snapshot.end_date`), so v1 (initial) and v2 (changed) are reproducible with `dvc repro` and differ
+  only by that parameter.
+- **Online remote.** The spec requires accessible storage, and graders and CI must be able to
+  `dvc pull` without my machine.
+
+**Challenges**
+- **No cloud storage at first.** The university Azure directory belonged to another project, account
+  creation was slow, and DagsHub registration was closed. To keep moving, I used a temporary GitHub
+  branch as the remote and migrated to Azure Blob in Step 6. The user rejected the repo-as-storage
+  approach as a final answer.
 
 **Verification**
 - `dvc push` uploaded 2 objects. `curl` on the raw URL of the v1 object returned HTTP 200 with
@@ -252,6 +316,26 @@ Each step records what was done, why, how it was verified, and the commit that c
 
 The edge over the baseline is small (about 2% lower Brier), as expected for daily direction. The gate
 passed and `nvda-v1` was promoted.
+
+**Why (justification)**
+- **Brier score as the primary metric.** Grading scores probability skill as Brier against a causal
+  60-label baseline. Accuracy alone would ignore calibration.
+- **Walk-forward validation.** Random K-fold leaks the future into training. Expanding-window folds plus
+  an untouched final hold-out mimic live use.
+- **Small logistic regression.** It is CPU-cheap, stable on about 1,000 rows, and it won walk-forward
+  selection over gradient boosting, which overfit.
+- **Shrinkage toward the baseline (λ).** Next-day direction is close to random, so the model only moves
+  away from the baseline as far as out-of-sample evidence supports. λ = 0 doubles as a safe fallback.
+- **Gate thresholds:**
+  - 1.02 × baseline tolerates noise on a 60-row window without accepting clearly worse models;
+  - incumbent + 0.005 prevents churn to a model that isn't better;
+  - 300 labelled rows minimum keeps fits stable.
+
+**Challenges**
+- **The signal is weak** (about a 2% Brier improvement). Rather than over-claim, I built the system to
+  degrade to the baseline safely: shrinkage, the gate, and the λ = 0 fallback.
+- **Gradient boosting overfit** the small dataset in walk-forward. It was kept as a candidate so
+  selection could reject it on evidence rather than by assumption.
 
 **Verification**
 - [tests/test_leakage.py](tests/test_leakage.py): tampering with rows after t leaves features and
@@ -305,7 +389,20 @@ passed and `nvda-v1` was promoted.
   evidence, plus scenarios `faults` (null close, repaired bar, conflicting duplicate, negative volume),
   `shift` (3× volatility, 4× volume) and `flaky` (random 503 + `Retry-After`).
 
-**Bugs found and fixed while testing**
+**Why (justification)**
+- **Deterministic tool-calling policy rather than an LLM.** The spec allows it, and it is reproducible,
+  needs no paid keys, and every decision is auditable in the trace.
+- **Payload stored before POST, inserted once per event (SQLite WAL).** This is what makes "exactly one
+  accepted decision per event" survive crashes and restarts.
+- **KS tests on |return|, range and volume z-score.** The spec says the instructor may shift volatility
+  or volume. KS is non-parametric and needs no distribution assumption.
+- **α = 1e-4.** Calibrated on history to about a 2.7% false-alarm rate, against 9% at 1e-3. That keeps
+  spurious retrains rare while still catching injected 2.5× volatility and 4× volume.
+- **Retraining in a background thread.** The spec says to poll even while training runs.
+- **My own mock of the instructor API.** No live API exists during development, and the spec asks for
+  a student-built mock of the contract.
+
+**Challenges (bugs found and fixed while testing)**
 - MLflow 3 refuses the file-based store. Logging had silently failed (by design, tracking errors don't
   crash the service). **Fix:** SQLite backend with artifacts on the same volume. Verified that
   the run ID and the model, manifest and selection artifacts are recorded.
@@ -342,6 +439,19 @@ passed and `nvda-v1` was promoted.
 - `dvc push -r azure-push` uploaded both objects (raw CSV and NVDA v1). The temporary GitHub branch
   remote was then removed.
 
+**Why (justification)**
+- **Azure Blob.** The user chose Azure as an allowed student cloud service, after rejecting the
+  repo-as-storage approach.
+- **Anonymous blob-only read.** Graders and CI can pull with no credentials, while listing and writes
+  stay private.
+- **Push credential kept local.** It lives only in the gitignored `.dvc/config.local` and was never
+  printed.
+
+**Challenges**
+- **Setup took about 45 minutes.** Directory switching, MFA (a claims challenge in the CLI) and the
+  subscription's allowed-region policy (`centralindia` refused) all slowed it down.
+- **Anonymous Azure read failed in CI.** See the bug below.
+
 **Verification**
 - Anonymous `curl` (no credentials): v1 snapshot → HTTP 200, 50,282 bytes; raw CSV → HTTP 200,
   29,580,549 bytes. Both equal the sizes in `dvc.lock` / `.dvc`.
@@ -374,6 +484,24 @@ passed and `nvda-v1` was promoted.
   (`/ready`) and liveness (`/health`) probes, a ConfigMap for config and data, a NodePort Service
   (30800) and an HPA (2–5 replicas at 70% CPU). The replay listener is deliberately kept to one
   replica, since multiple listeners would submit duplicates.
+
+**Why (justification)**
+- **Named volumes.** `docker compose down` keeps evidence, models and MLflow state, as the spec requires.
+- **Slack webhook via `api_url_file` written from env at start.** The secret never appears in Git, the
+  config or the dashboards.
+- **CI builds and publishes only after tests pass.** The image uses `GITHUB_TOKEN`, so no registry
+  secrets are stored. Tags are `sha-*`, `main`, `latest` and semver on tags.
+- **K8s scales only the stateless offline API.** Several replay listeners would submit duplicate
+  decisions.
+
+**Challenges**
+- **Very slow lab network (about 60–110 KB/s).** The first full build stalled for over an hour. I
+  switched the app to `mlflow-skinny` and added a `BASE_IMAGE` argument to reuse a cached Python 3.11
+  image locally. CI still uses `python:3.11-slim`.
+- **A `sed` edit inserted a literal `\n` into the Dockerfile (twice).** I switched to exact-match
+  editing.
+- **No metrics-server on Docker Desktop**, so the HPA can't read CPU. Scaling was demonstrated with
+  `kubectl scale` and documented honestly.
 
 **Bugs found and fixed**
 - **CI:** anonymous Azure DVC read failed (see Step 6). Fixed with the HTTP read remote, and CI went
@@ -408,6 +536,18 @@ passed and `nvda-v1` was promoted.
 - Exported everything the run produced to [evidence/runtime/](evidence/runtime/): agent trace, delivery
   receipts, predictions, MLflow run export, registry manifests and `production.json`, a `/metrics`
   snapshot, the final `/agent/status` and the mock's server-side state.
+
+**Why (justification)**
+- **Rehearsal on the real Compose stack.** Unit tests alone can't show the deployed stack running the
+  whole lifecycle unattended, so I rehearsed with the real stack against the mock before the
+  instructor's replay.
+- **Scenarios mirror the spec:** malformed and repaired bars, a conflicting duplicate, and a
+  volatility/volume shift.
+
+**Challenges**
+- **The leakage guard had to realign the model first.** The bootstrap model was trained through 2018,
+  past the replay's 2017 start.
+- **Drift fired 13 events after the shift began.** This is the cost of the strict α; see Observation.
 
 **Results (20 events)**
 - **Predictions:** 19 accepted plus 1 abstention. Event 3 had a null close, so the agent abstained
@@ -451,6 +591,19 @@ passed and `nvda-v1` was promoted.
   1-minute `for:` window, **NVDAAppDown** fired, Alertmanager routed it to Slack, and the message
   appeared in `#nvda-alerts`. Restarting the app sent the **resolved** message (`send_resolved: true`).
 
+**Why (justification)**
+- **A real incident instead of a synthetic alert.** Stopping the app container exercises the true
+  path from Prometheus scrape to rule to Alertmanager to Slack. Posting straight to Alertmanager would
+  skip it.
+- **`send_resolved: true`.** On-call staff see when an incident ends.
+
+**Challenges**
+- **Slack sign-up was rate-limited** ("you're going too fast") on both emails. It was solved via the
+  desktop app.
+- **The channel name `nvda-alerts` already existed** from an earlier attempt, so I reused it.
+- **The first delivery check showed an empty webhook.** The `.env` edit hadn't been saved. I validated
+  the value's format with a regex instead of ever printing it.
+
 **Verification**
 - Screenshot of `#nvda-alerts` with both messages: [evidence/alerting/slack_nvda_alerts.png](evidence/alerting/slack_nvda_alerts.png).
 - Alertmanager counters: `alertmanager_notifications_total{integration="slack"} 2` (firing and
@@ -468,6 +621,14 @@ passed and `nvda-v1` was promoted.
 - Access for the instructors:
   - the Slack workspace has both instructors as members, auto-joined to `#nvda-alerts`;
   - the GitHub repo is public, with collaborator invites sent to both instructors.
+
+**Why (justification)**
+- **Grading is on executed behaviour, not claims.** So I audited against the instructor's text and the
+  running system, not against my own docs.
+
+**Challenges**
+- **Rehearsal skill was below the baseline on 19 events.** It was tempting to retune, but tuning on 19
+  events is overfitting, so the result is reported and the policy left frozen.
 
 **Gaps found and fixed**
 
@@ -512,3 +673,79 @@ passed and `nvda-v1` was promoted.
 - **Tests:** 45 pass locally and inside the deployment (`docker compose exec app make test`).
 
 **Still open:** `challenge.md`. The individualized exercise is issued by the instructor during the lab.
+
+### Step 11: Slack delivery for every alert scenario (drift, data quality, submissions, rejection)
+
+**What**
+- Step 9 only exercised app down and up. To cover the rest, I ran a 30-event replay
+  (`MOCK_SCENARIO=faults,shift,flaky`, session `mock-03`) on the Compose stack with the Slack webhook
+  configured, and let the alert rules fire from real metrics.
+
+**Why (justification)**
+- The rubric asks for a configured data-quality or drift alert actually delivered to Slack, and for
+  automatic drift-triggered retraining.
+- One realistic run that triggers every rule from genuine app metrics proves the whole chain (metric,
+  rule, Alertmanager, Slack) better than hand-posted test alerts would.
+
+**Results** ([evidence/alerting/scenario_alerts.txt](evidence/alerting/scenario_alerts.txt), [evidence/runtime/mock-03_summary.json](evidence/runtime/mock-03_summary.json))
+
+| Alert (severity) | Real cause in the replay | Slack |
+|---|---|---|
+| NVDADataQualityFailure (warning) | evt-0003 null close (abstained `INVALID_DATA`), evt-0006 negative volume in an earlier row | delivered |
+| NVDASubmissionFailures (critical) | 5 injected HTTP 503s on prediction POSTs, all retried with the identical payload | delivered |
+| NVDADriftDetected (warning) | KS drift from evt-0017 after the volatility ×3 / volume ×4 shift | delivered |
+| NVDACandidateRejected (info) | Drift retrain at evt-0022 failed the gate (Brier 0.2546 > 0.2493 + 0.005) | delivered |
+| NVDAAppDown (critical) | Container stopped and restarted (Step 9) | firing and resolved |
+
+- Alertmanager Slack counter: 8 notifications, **0 failed**.
+- **Lifecycle in the same run, fully automatic:**
+  1. The warm-up realignment promoted v6.
+  2. Drift at evt-0017: retrain, gate PASS, promoted **v7**.
+  3. Drift at evt-0022 (after the 5-event cooldown): gate FAIL, **REJECT**, so v7 kept serving.
+  4. Drift at evt-0027: gate PASS, promoted **v9**.
+- **Decisions:** 29 predictions and 1 justified abstention. 30 of 30 were accepted despite the 503s.
+  167 evidence records were delivered.
+
+**Challenges: a real bug found by this run**
+- The first attempt (session `mock-02`) abstained `MODEL_UNAVAILABLE` on every event.
+- The warm-up flag was stored globally, so a second session on the same volumes skipped its warm-up.
+  The model, trained past the session's start, was correctly blocked by the leakage guard, but it was
+  never realigned.
+- This would also have hit the graded session after any rehearsal on the same volumes.
+- **Fix:** all replay state (warm-up, event sequence, cooldown, pending retrain) is keyed by
+  `SESSION_ID`. A regression test fails on the old code and passes on the new. The rerun as `mock-03`
+  is the run reported above.
+
+### Step 12: Public deployment for instructor review (Azure Container Instances)
+
+**What**
+- Deployed the CI-published image to Azure Container Instances in `eastasia` (resource group
+  `rg-nvda`, 1 vCPU / 1.5 GB) from [deploy/azure-aci.yaml](deploy/azure-aci.yaml).
+- Public URL: **http://nvda-22i-0928.eastasia.azurecontainer.io:8000** (see [Live demo](#live-demo-public-url)).
+- **Offline inference:** at start-up in offline mode the service now publishes an inference on the
+  latest valid dataset bar at `/prediction/latest`. It is not submitted, `target_date` is null because
+  the next session is only ever given by the server, and `trained_through ≤ as_of`.
+- Added a `/` index that lists the endpoints. FastAPI's `/docs` gives an interactive view.
+
+**Why (justification)**
+- The instructor needs to inspect the running application and its inference for about a week, without
+  access to my laptop.
+- **Azure Container Instances:** one resource, in the already-provisioned student subscription and an
+  allowed region. It pulls the public GHCR image with no registry secret.
+- **Offline mode:** a public endpoint can never submit to, or call, the instructor API.
+- **Data from the DVC remote** (md5-verified against `dvc.lock`) rather than baked into the image, so
+  the deployed model's data lineage is the same versioned snapshot as everywhere else.
+
+**Challenges**
+- The `Microsoft.ContainerInstance` provider was not registered on the subscription; I registered it
+  with the CLI.
+- Before this change, offline mode never predicted, so a fresh deployment's `/prediction/latest`
+  returned 404 and there would have been no inference to inspect.
+- There is no persistent volume on Container Instances. A restart retrains deterministically from the
+  same md5-checked data; this trade-off is documented.
+
+**Verification**
+- [evidence/deploy/public_endpoints.txt](evidence/deploy/public_endpoints.txt) shows `/health` 200,
+  `/ready` 200 (`nvda-v1`), `/agent/status` `OFFLINE_READY`, and `/prediction/latest` (as of 2018-02-07,
+  UP, p = 0.587, with model and data hashes). `/metrics` and `/docs` return 200.
+- **Teardown after the review week:** `az container delete -g rg-nvda -n nvda-22i-0928 --yes`.
