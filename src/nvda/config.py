@@ -67,7 +67,7 @@ def load_settings() -> Settings:
         bars_limit=_int("BARS_LIMIT", 750, lo=1, hi=1500),
         evidence_path=Path(os.environ.get("EVIDENCE_PATH", "/evidence")),
         models_path=Path(os.environ.get("MODELS_PATH", "/models")),
-        mlflow_tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", "file:/mlruns"),
+        mlflow_tracking_uri=os.environ.get("MLFLOW_TRACKING_URI", "sqlite:////mlruns/mlflow.db"),
     )
     if s.replay:
         missing = [k for k, v in (("ROLL_NO", s.roll_no), ("MARKET_API_URL", s.market_api_url),

@@ -10,7 +10,7 @@ DRIFT_FEATURES = ("abs_ret_1", "range_hl", "vol_z20")
 DRIFT_RECENT_WINDOW = 20          # most recent valid sessions compared
 DRIFT_MIN_RECENT = 15             # need at least this many recent rows to test
 DRIFT_REFERENCE_SIZE = 250        # last N rows of the serving model's training data
-DRIFT_ALPHA = 0.001               # per-feature p-value threshold (Bonferroni-ish, low false alarms)
+DRIFT_ALPHA = 1e-4                # per-feature KS p-value threshold (calibrated: see DECISIONS.md)
 DRIFT_MIN_FEATURES = 1            # features that must fire for a data-drift alert
 
 # --- Performance drift on matured labels ---

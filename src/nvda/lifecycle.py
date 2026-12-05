@@ -38,7 +38,7 @@ def log_mlflow(uri: str, run_name: str, params: dict, metrics_: dict, tags: dict
         import mlflow
 
         mlflow.set_tracking_uri(uri)
-        mlflow.set_experiment("nvda-direction")
+        _ensure_experiment(mlflow, uri)
         with mlflow.start_run(run_name=run_name) as run:
             mlflow.log_params({k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in params.items()})
             mlflow.log_metrics({k: float(v) for k, v in metrics_.items() if v is not None and np.isfinite(v)})
@@ -55,6 +55,23 @@ def log_mlflow(uri: str, run_name: str, params: dict, metrics_: dict, tags: dict
     except Exception as e:  # noqa: BLE001
         log.warning("mlflow logging failed: %s", e)
         return None, f"{type(e).__name__}: {e}"
+
+
+EXPERIMENT = "nvda-direction"
+
+
+def artifact_root(uri: str) -> str | None:
+    """For sqlite backends keep artifacts next to the DB (same persistent volume)."""
+    if uri.startswith("sqlite:///"):
+        db = Path(uri[len("sqlite:///"):])
+        return (db.parent / "artifacts").resolve().as_uri()
+    return None
+
+
+def _ensure_experiment(mlflow, uri: str) -> None:
+    if mlflow.get_experiment_by_name(EXPERIMENT) is None:
+        mlflow.create_experiment(EXPERIMENT, artifact_location=artifact_root(uri))
+    mlflow.set_experiment(EXPERIMENT)
 
 
 def set_mlflow_tag(uri: str, run_id: str | None, key: str, value: str) -> None:

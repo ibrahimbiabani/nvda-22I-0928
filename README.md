@@ -174,3 +174,64 @@ passed and `nvda-v1` was promoted.
   - corrupt artifact falls back to the previous version;
   - rollback.
 - `pytest`: **35 passed**.
+
+### Step 5: Operational agent, drift detection, REST API and mock instructor API
+
+**What**
+- [src/nvda/agent.py](src/nvda/agent.py): a deterministic policy agent that calls real tools and traces
+  every call to `agent_events.jsonl` (and the central evidence outbox in replay mode).
+  - **WAITING:** warm-up fetch, load the model. If the serving model was trained past the visible
+    history, it is retrained on visible data only.
+  - **OPEN:** FETCH, then verify `session_id/event_id/as_of` (a mismatch is discarded and re-polled),
+    save the raw snapshot (never overwritten), VALIDATE, settle matured labels, DRIFT_CHECK, then
+    PREDICT or ABSTAIN, persist the payload, and SUBMIT.
+  - **CLOSED:** only an identical retry, to recover a receipt. **FINISHED:** settle the final labels,
+    keep delivering evidence until the cutoff.
+  - **Abstention codes:** `INVALID_DATA` (latest bar malformed), `MODEL_UNAVAILABLE` (no model, or a
+    model trained after `as_of`), `INSUFFICIENT_DATA`. There is no abstention for ordinary uncertainty.
+- [src/nvda/store.py](src/nvda/store.py) (SQLite, WAL, `synchronous=FULL`): payload stored **before** the
+  first POST, insert-once per `(session_id, event_id)`, receipt only on 200/201 `ACCEPTED`, durable
+  evidence outbox.
+- **Submission policy:** retry the *same* payload on transport errors, 429 and 5xx (honouring `Retry-After`)
+  until the deadline. Don't retry 401/403/409/422.
+- [src/nvda/drift.py](src/nvda/drift.py):
+  - **Data drift:** two-sample KS on |return|, high-low range and volume z-score (last 20 valid
+    sessions vs the serving model's last 250 training rows), α = 1e-4.
+  - **Performance drift:** model Brier > baseline Brier + 0.03 on ≥ 15 matured labels.
+  - A new alert (outside a 5-event cooldown) triggers **RETRAIN_REQUESTED** in a background thread, so
+    polling continues. A blocked attempt (fewer than 300 safe labelled rows) is stored and resumed
+    automatically.
+- **Drift threshold calibration** on real NVDA history (188 windows, 2014–2018):
+
+  | α | Alarms on unmodified history | Injected 2.5× volatility | Injected 4× volume |
+  |---|---|---|---|
+  | 1e-3 | 17 / 188 (9%) | detected (p < 1e-6) | detected (p ≈ 2e-6) |
+  | **1e-4 (chosen)** | **5 / 188 (2.7%)**, 4 in genuine regimes (Feb 2016, Jan–Feb 2017) | detected | detected |
+
+- [src/nvda/api.py](src/nvda/api.py): `/health`, `/ready` (503 until a model is loaded), `/prediction/latest`,
+  `/metrics`, `/agent/status`. [src/nvda/metrics.py](src/nvda/metrics.py) defines all required metrics plus extras.
+- [src/mockmarket/server.py](src/mockmarket/server.py): my own mock of the instructor contract, for
+  development only. It covers the phases, bearer auth, 201/200/409 idempotency, 422 schema checks and
+  evidence, plus scenarios `faults` (null close, repaired bar, conflicting duplicate, negative volume),
+  `shift` (3× volatility, 4× volume) and `flaky` (random 503 + `Retry-After`).
+
+**Bugs found and fixed while testing**
+- MLflow 3 refuses the file-based store. Logging had silently failed (by design, tracking errors don't
+  crash the service). **Fix:** SQLite backend with artifacts on the same volume. Verified that
+  the run ID and the model, manifest and selection artifacts are recorded.
+- Leakage risk: a model trained on the full CSV would have been used for a replay starting earlier. **Fix:**
+  warm-up realignment, and a model with `trained_through > as_of` is never used.
+- Drift wasn't detected in a short replay (only 6 shifted sessions in the 20-session window). This is
+  intended conservative behaviour, so the test replay was lengthened instead of loosening α.
+
+**Verification**
+- [tests/test_agent_e2e.py](tests/test_agent_e2e.py) runs the real agent against the mock over HTTP for a
+  16-event replay with faults and a shift:
+  - 16 accepted records and a payload contract check on each one;
+  - repeated polls create no new decision, and a restart keeps the same payload and receipt;
+  - a flaky 503 is retried with the identical payload; a conflicting resubmission gets 409;
+  - `INVALID_DATA` on a null close, then a prediction after the repair;
+  - drift DETECTED, then RETRAIN_REQUESTED, QUALITY_CHECK and PROMOTE/REJECT;
+  - labels settled, evidence delivered with receipts, and no token in the logs.
+- Replay mode without credentials fails clearly; offline mode never builds an API client.
+- `pytest`: **41 passed**.

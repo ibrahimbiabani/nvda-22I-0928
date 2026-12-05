@@ -15,7 +15,7 @@ OVERFIT = ("overfit_hgb", {"family": "hgb", "max_depth": 8, "learning_rate": 1.0
 @pytest.fixture
 def env(tmp_path):
     events = []
-    kw = dict(data_sha256="x" * 64, data_version="test", mlflow_uri=f"file:{(tmp_path / 'mlruns').as_posix()}",
+    kw = dict(data_sha256="x" * 64, data_version="test", mlflow_uri=f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}",
               emit=lambda a, o, d: events.append((a, o, d)))
     return Registry(tmp_path / "models"), events, kw
 
