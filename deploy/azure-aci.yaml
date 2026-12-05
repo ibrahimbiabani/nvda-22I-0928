@@ -52,6 +52,9 @@ properties:
           - {name: MODELS_PATH, value: /models}
           - {name: MLFLOW_TRACKING_URI, value: "sqlite:////mlruns/mlflow.db"}
           - {name: CONNECT_ACCESS_CODE, secureValue: CONNECT_CODE_PLACEHOLDER}
+          # no Alertmanager here: the app posts drift/retrain/data-quality/submission events to Slack itself
+          - {name: SLACK_DIRECT_NOTIFY, value: "1"}
+          - {name: SLACK_WEBHOOK_URL, secureValue: SLACK_WEBHOOK_PLACEHOLDER}
           - {name: DVC_DATA_URL, value: "https://nvda22i0928.blob.core.windows.net/dvc/files/md5/42/b763422347afac23e5491c4f9b03a7"}
         command:
           - sh

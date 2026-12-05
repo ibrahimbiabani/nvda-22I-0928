@@ -51,6 +51,7 @@ class Tracer:
         self.roll_no = roll_no
         self.session_id = session_id
         self.central = central
+        self.notify = None  # optional SlackNotifier (public deployment without Alertmanager)
         self.events = JsonlWriter(self.evidence / "agent_events.jsonl")
         self.predictions = JsonlWriter(self.evidence / "predictions.jsonl")
         self.receipts = JsonlWriter(self.evidence / "agent_receipts.jsonl")
@@ -75,6 +76,8 @@ class Tracer:
         }
         self.events.write(rec)
         self.last_action = action
+        if self.notify is not None:
+            self.notify(rec)
         if self.central is not None:
             self.central({
                 "schema_version": "1.0", "roll_no": self.roll_no, "session_id": self.session_id,

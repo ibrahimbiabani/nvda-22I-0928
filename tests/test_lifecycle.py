@@ -97,3 +97,37 @@ def test_rollback_restores_previous(env):
     reg.promote(v2["version"], reason="test")
     reg.rollback("test")
     assert reg.production()["version"] == "nvda-v1"
+
+
+def test_direct_slack_notifier_messages_and_gating(monkeypatch):
+    """Public deployment (no Alertmanager): actionable events become Slack messages; routine ones
+    don't; off unless SLACK_DIRECT_NOTIFY=1; never includes secrets."""
+    import time as _t
+    from nvda import notify
+    sent = []
+    monkeypatch.setattr(notify.requests, "post", lambda url, json, timeout: sent.append((url, json["text"])))
+    monkeypatch.delenv("SLACK_DIRECT_NOTIFY", raising=False)
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://hooks.example/x")
+    assert notify.SlackNotifier.from_env("22I-0928") is None          # off by default (Compose uses Alertmanager)
+    monkeypatch.setenv("SLACK_DIRECT_NOTIFY", "1")
+    n = notify.SlackNotifier.from_env("22I-0928")
+    drift = {"decision": "retrain_requested", "data_drift": {"alpha": 1e-4, "features": {
+        "range_hl": {"statistic": 0.5, "p_value": 9e-5, "detected": True}}}, "performance_drift": {}}
+    for rec in ({"action": "DRIFT_CHECK", "outcome": "DETECTED", "details": drift},
+                {"action": "DRIFT_CHECK", "outcome": "DETECTED", "details": {**drift, "decision": "suppressed_cooldown"}},
+                {"action": "DRIFT_CHECK", "outcome": "NOT_DETECTED", "details": {}},
+                {"action": "PROMOTE", "outcome": "PROMOTED", "details": {"old_version": "nvda-v1", "new_version": "nvda-v2",
+                                                                         "reason": "quality gate passed", "serving_verified": True}},
+                {"action": "REJECT", "outcome": "REJECTED", "details": {}},
+                {"action": "VALIDATE", "outcome": "FAIL", "details": {"issue_counts": {"null_close": 1}}},
+                {"action": "SUBMIT", "outcome": "ACCEPTED", "details": {}}):
+        n({**rec, "session_id": "s", "event_id": "evt-0001", "model_version": "nvda-v1"})
+    for _ in range(50):
+        if len(sent) >= 4:
+            break
+        _t.sleep(0.05)
+    texts = [t for _, t in sent]
+    assert len(texts) == 4
+    assert any("Drift detected" in t and "range_hl" in t for t in texts)
+    assert any("Model promoted" in t and "nvda-v2" in t for t in texts)
+    assert any("rejected" in t for t in texts) and any("Data-quality" in t for t in texts)

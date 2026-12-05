@@ -30,6 +30,7 @@ from .data import load_csv_records, snapshot_sha256, validate_bars
 from .drift import data_drift, performance_drift
 from .features import MIN_HISTORY, rolling_baseline, training_frame
 from .history import merge_history
+from .notify import SlackNotifier
 from .lifecycle import train_and_maybe_promote
 from .registry import Registry
 from .store import Store
@@ -57,6 +58,7 @@ class Agent:
                                  if settings.replay else None)
         self.tracer = Tracer(self.evidence, settings.roll_no, settings.session_id or None,
                              central=self.store.enqueue_evidence if settings.replay else None)
+        self.tracer.notify = SlackNotifier.from_env(settings.roll_no)
         self.registry = Registry(settings.models_path)
         self.model = None
         self.model_sha: str | None = None
