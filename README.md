@@ -433,3 +433,23 @@ passed and `nvda-v1` was promoted.
 - Drift fired 13 events after the shift began, because a 20-session KS window needs roughly 13 shifted
   sessions to reach p < 1e-4. That is the price of the false-alarm calibration from Step 5 (5 of 188
   alarms on clean history instead of 17 of 188). It is noted under Limitations.
+
+### Step 9: Slack alerting delivered end to end
+
+**What**
+- **Workspace:** created the Slack workspace **NVDA MLOps 22I-0928** with channel `#nvda-alerts`, and
+  invited the instructors (hammad.majeed@nu.edu.pk, abdullahbin.zahid@isb.nu.edu.pk).
+- **Webhook:** created a Slack app `nvda-alertmanager` with an incoming webhook to `#nvda-alerts`. The
+  URL lives only in the local `.env`, and Alertmanager reads it from a tmpfs `api_url_file` at start-up.
+  It is not in Git, the config or the evidence.
+- **Live incident test:** stopped the app container, so Prometheus `up{job="nvda-app"} == 0`. After the
+  1-minute `for:` window, **NVDAAppDown** fired, Alertmanager routed it to Slack, and the message
+  appeared in `#nvda-alerts`. Restarting the app sent the **resolved** message (`send_resolved: true`).
+
+**Verification**
+- Alertmanager counters: `alertmanager_notifications_total{integration="slack"} 2` (firing and
+  resolved), all `..._failed_total{integration="slack"}` = 0
+  ([evidence/alerting/slack_delivery.txt](evidence/alerting/slack_delivery.txt)).
+- Earlier, during the replay, `NVDADataQualityFailure` fired when the malformed event-3 bar was
+  rejected. Delivery failed then only because the webhook had not been configured yet.
+- After the test the app came back ready (`nvda-v3`), and all 6 rules show `ok`/`inactive`.

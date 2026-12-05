@@ -1,0 +1,19 @@
+# Slack alert delivery test (2026-12-05T06:55Z)
+# Incident: app container stopped -> NVDAAppDown (up==0 for 1m) -> Alertmanager -> Slack #nvda-alerts; app restarted -> resolved.
+# Webhook supplied only via .env -> tmpfs api_url_file (redacted, never committed).
+
+## Alertmanager slack counters
+alertmanager_notifications_failed_total{integration="slack",reason="clientError"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="contextCanceled"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="contextDeadlineExceeded"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="other"} 0
+alertmanager_notifications_failed_total{integration="slack",reason="serverError"} 0
+alertmanager_notifications_total{integration="slack"} 2
+
+## Prometheus rules loaded
+NVDADataQualityFailure ok inactive
+NVDADriftDetected ok inactive
+NVDASubmissionFailures ok inactive
+NVDAModelNotReady ok inactive
+NVDAAppDown ok inactive
+NVDACandidateRejected ok inactive
