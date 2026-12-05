@@ -139,7 +139,7 @@ PROMOTE, REJECT, PREDICT, SUBMIT, ABSTAIN, ERROR.
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Tests + DVC pull, then build and publish to GHCR |
 | [dvc.yaml](dvc.yaml), [dvc.lock](dvc.lock), [.dvc/](.dvc/) | Data pipeline and versions |
 | [k8s/](k8s/) | Kubernetes bonus manifests |
-| [evidence/](evidence/) | Model and data manifests, MLflow run export, registry manifests, traces |
+| [evidence/](evidence/) | Model and data manifests, MLflow run export, registry manifests; [evidence/runtime/](evidence/runtime/) holds the Compose replay traces and receipts |
 | [prompts.jsonl](prompts.jsonl) | AI interaction log |
 | [submission.json](submission.json) / [challenge.md](challenge.md) | Submission metadata / individual exercise |
 
@@ -393,3 +393,43 @@ passed and `nvda-v1` was promoted.
 - **Kubernetes:** 2 pods passed readiness, were scaled to 4, all Running, and the NodePort answered
   ([evidence/k8s/scaling.txt](evidence/k8s/scaling.txt)). The HPA reports CPU `<unknown>` because
   Docker Desktop has no metrics-server, so scaling was demonstrated manually with `kubectl scale`.
+
+### Step 8: Full replay rehearsal in Compose against the mock instructor API
+
+**What**
+- Switched `.env` to replay mode against the `mock-market` profile (`MOCK_SCENARIO=faults,shift`,
+  20 events, 10 s per event, start 2017-08-31). The volatility/volume shift begins at event 4 and a
+  malformed bar is injected at event 3. Afterwards `.env` was switched back to offline mode.
+- Exported everything the run produced to [evidence/runtime/](evidence/runtime/): agent trace, delivery
+  receipts, predictions, MLflow run export, registry manifests and `production.json`, a `/metrics`
+  snapshot, the final `/agent/status` and the mock's server-side state.
+
+**Results (20 events)**
+- **Predictions:** 19 accepted plus 1 abstention. Event 3 had a null close, so the agent abstained
+  (`ABSTAIN`) instead of predicting on a bad bar. 20 of 20 submissions were accepted.
+- **Leakage guard:** the bootstrap model `nvda-v1` was trained through 2018-02-07, beyond the replay's
+  first `as_of` (2017-08-31). The agent retrained on visible data only and promoted `nvda-v2`
+  (trigger `warmup_cutoff_alignment`) before the first submission.
+- **Drift → retrain → gate → promote (event 17):**
+  - KS drift on `range_hl`: statistic 0.498, p = 9.7e-5, below α = 1e-4. `vol_z20` was close at
+    p = 4e-4; `abs_ret_1` p = 0.17.
+  - `RETRAIN_REQUESTED`, then `QUALITY_CHECK` **PASS** on the last 60 labelled rows
+    (2017-06-30 → 2017-09-25):
+
+    | Model | Brier |
+    |---|---|
+    | candidate | 0.2548 |
+    | baseline | 0.2498 (limit 1.02 × baseline = 0.2548) |
+    | incumbent | 0.2533 (limit incumbent + 0.005 = 0.2583) |
+
+  - `PROMOTE` moved `nvda-v2` (sha `ddbfd4c7…`) to `nvda-v3` (sha `f7f078aa…`). The cooldown prevented
+    repeat retrains while drift persisted through events 18–20.
+- **Evidence delivery:** 109 of 109 evidence records posted to the evidence endpoint (HTTP 201, 0 errors,
+  outbox empty at the end). The mock's server-side log has the same 109 actions.
+- **End state:** session phase `FINISHED`, agent `FINISHED`, production model `nvda-v3`. After switching
+  back to offline mode, `/ready` returned `{"ready": true, "model_version": "nvda-v3"}`.
+
+**Observation**
+- Drift fired 13 events after the shift began, because a 20-session KS window needs roughly 13 shifted
+  sessions to reach p < 1e-4. That is the price of the false-alarm calibration from Step 5 (5 of 188
+  alarms on clean history instead of 17 of 188). It is noted under Limitations.

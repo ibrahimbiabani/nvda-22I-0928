@@ -1,0 +1,64 @@
+{
+  "evidence": {
+    "trigger": {
+      "data_drift_detected": true,
+      "drift_check_timestamp": "2026-12-05T06:40:19.928Z",
+      "event_id": "evt-0017",
+      "performance_drift_detected": false,
+      "previous_pending": null,
+      "statistic": 0.498,
+      "type": "drift"
+    }
+  },
+  "history": [
+    {
+      "evidence": {
+        "trigger": {
+          "type": "bootstrap_no_model"
+        }
+      },
+      "previous": null,
+      "promoted_utc": "2026-12-05T06:32:59Z",
+      "reason": "quality gate passed",
+      "sha256": "f07c8b5903fbfc408e82115c3d75fd4a0e25f6262edb06c0224c975adb9df356",
+      "version": "nvda-v1"
+    },
+    {
+      "evidence": {
+        "trigger": {
+          "old_trained_through": "2018-02-07",
+          "type": "warmup_cutoff_alignment",
+          "visible_through": "2017-08-31"
+        }
+      },
+      "previous": "nvda-v1",
+      "promoted_utc": "2026-12-05T06:36:18Z",
+      "reason": "quality gate passed",
+      "sha256": "ddbfd4c7f38f29448f3ef28b02a36d5c0d5d256f06165435c075c04b6c629fbf",
+      "version": "nvda-v2"
+    },
+    {
+      "evidence": {
+        "trigger": {
+          "data_drift_detected": true,
+          "drift_check_timestamp": "2026-12-05T06:40:19.928Z",
+          "event_id": "evt-0017",
+          "performance_drift_detected": false,
+          "previous_pending": null,
+          "statistic": 0.498,
+          "type": "drift"
+        }
+      },
+      "previous": "nvda-v2",
+      "promoted_utc": "2026-12-05T06:40:20Z",
+      "reason": "quality gate passed",
+      "sha256": "f7f078aa83f69853ea160b20114c8591d35062cd27e09409c79e9e3edc9dfe25",
+      "version": "nvda-v3"
+    }
+  ],
+  "previous": "nvda-v2",
+  "promoted_utc": "2026-12-05T06:40:20Z",
+  "reason": "quality gate passed",
+  "sha256": "f7f078aa83f69853ea160b20114c8591d35062cd27e09409c79e9e3edc9dfe25",
+  "version": "nvda-v3"
+}
