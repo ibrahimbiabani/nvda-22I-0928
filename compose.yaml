@@ -13,6 +13,8 @@ x-app-env: &app-env
   MODELS_PATH: /models
   MLFLOW_TRACKING_URI: sqlite:////mlruns/mlflow.db
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  CONNECT_ACCESS_CODE: ${CONNECT_ACCESS_CODE:-}   # enables the web connect form when set
+  ALLOW_PRIVATE_MARKET_URL: ${ALLOW_PRIVATE_MARKET_URL:-1}   # local stack may reach the mock by service name
 
 services:
   app:

@@ -32,3 +32,6 @@ Thumbs.db
 .vscode/
 .idea/
 runtime-build.log
+
+# token saved by the web connect form (never commit)
+**/runtime_connection.json

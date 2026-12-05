@@ -1,9 +1,11 @@
-# Public read-only demo of the service on Azure Container Instances (offline mode).
+# Public demo of the service on Azure Container Instances. Starts in offline mode; the browser
+# connect form (access code required) can switch it to replay against an instructor API.
 #   az container create -g rg-nvda --file deploy/azure-aci.yaml
 # The image is the CI-published GHCR image. At start-up the container fetches the DVC-tracked
 # dataset (data/nvda.csv, md5 from dvc.lock) anonymously from the project's Azure Blob DVC remote,
 # trains/gates/promotes a model, and serves the API. Offline mode never contacts the instructor API.
-# No secrets are used: the image is public and the DVC remote allows anonymous read.
+# The image is public and the DVC remote allows anonymous read. The only secret is the access code
+# for the browser connect form, injected at deploy time as a secure env var (placeholder below).
 apiVersion: 2019-12-01
 location: eastasia
 name: nvda-22i-0928
@@ -34,6 +36,7 @@ properties:
           - {name: EVIDENCE_PATH, value: /evidence}
           - {name: MODELS_PATH, value: /models}
           - {name: MLFLOW_TRACKING_URI, value: "sqlite:////mlruns/mlflow.db"}
+          - {name: CONNECT_ACCESS_CODE, secureValue: CONNECT_CODE_PLACEHOLDER}
           - {name: DVC_DATA_URL, value: "https://nvda22i0928.blob.core.windows.net/dvc/files/md5/42/b763422347afac23e5491c4f9b03a7"}
         command:
           - sh

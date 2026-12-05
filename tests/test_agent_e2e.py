@@ -246,3 +246,56 @@ def test_offline_mode_never_builds_a_client(tmp_path, monkeypatch):
     monkeypatch.setenv("MARKET_API_URL", "http://should-not-be-called")
     a = Agent(load_settings())
     assert a.client is None and a.tracer.central is None
+
+
+def test_web_connect_switches_offline_service_to_replay(world, monkeypatch):
+    """The browser connect form (POST /connect) turns a running offline service into a replay
+    listener after an authenticated session check; access code required; token never traced."""
+    from fastapi.testclient import TestClient
+    from nvda.api import create_app
+    import dataclasses
+
+    mock, settings, tmp = world
+    monkeypatch.setenv("ALLOW_PRIVATE_MARKET_URL", "1")
+    offline = dataclasses.replace(settings(), data_mode="offline", market_api_url="", market_api_token="",
+                                  session_id="")
+    a = Agent(offline)
+    a._main()                                    # offline start-up: model + offline forecast
+    assert a.client is None and a.last_payload["session_id"] is None
+    c = TestClient(create_app(a, access_code="letmein"))
+    url = settings().market_api_url
+    good = {"market_api_url": url, "market_api_token": TOKEN, "session_id": "s-test", "access_code": "letmein"}
+
+    assert c.post("/connect", json={**good, "access_code": "nope"}).status_code == 403
+    assert c.post("/connect", json={**good, "market_api_token": "wrong"}).status_code == 400
+    assert c.post("/connect", json={**good, "session_id": "other"}).status_code == 400
+    assert c.post("/connect", json={**good, "market_api_url": url + "/v1"}).status_code == 400
+    assert not a.s.replay and a.client is None   # failed attempts change nothing
+
+    r = c.post("/connect", json=good)
+    assert r.status_code == 200 and r.json()["status"] == "CONNECTED"
+    assert a.s.replay and a.s.session_id == "s-test" and a.tracer.central is not None
+    assert c.get("/info").json()["mode"] == "replay"
+    assert c.post("/connect", json=good).status_code == 400          # already connected
+    mock.advance()
+    for _ in range(50):                                               # listener thread submits by itself
+        if mock.predictions:
+            break
+        time.sleep(0.1)
+    a.stop.set()
+    assert mock.predictions
+    assert TOKEN not in (tmp / "evidence" / "agent_events.jsonl").read_text()
+    assert (tmp / "evidence" / "runtime_connection.json").exists()
+    assert "text/html" in c.get("/", headers={"accept": "text/html"}).headers["content-type"]
+
+
+def test_connect_guards(monkeypatch, tmp_path):
+    from nvda.connect import AccessGuard, ConnectError, validate_connection
+    monkeypatch.delenv("ALLOW_PRIVATE_MARKET_URL", raising=False)
+    for bad in ("http://127.0.0.1:9000", "http://169.254.169.254", "http://10.0.0.5", "ftp://x.example"):
+        with pytest.raises(ConnectError):
+            validate_connection(bad, "t", "s")
+    assert not AccessGuard("").check("anything")[0]                    # disabled without a code
+    g = AccessGuard("abc", max_failures=3)
+    assert [g.check("x")[0] for _ in range(3)] == [False] * 3
+    assert g.check("abc") == (False, "too many failed attempts; try again later")

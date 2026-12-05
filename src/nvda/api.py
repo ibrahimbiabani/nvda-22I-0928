@@ -1,21 +1,57 @@
 """Student-hosted REST API (port 8000)."""
 from __future__ import annotations
 
-from fastapi import FastAPI, Response
-from fastapi.responses import JSONResponse
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .agent import Agent
+from .connect import AccessGuard, ConnectError
+
+PAGE = Path(__file__).with_name("static") / "index.html"
 
 
-def create_app(agent: Agent) -> FastAPI:
+def create_app(agent: Agent, access_code: str | None = None) -> FastAPI:
     app = FastAPI(title="NVDA market intelligence", version="1.0")
+    guard = AccessGuard(access_code if access_code is not None else os.environ.get("CONNECT_ACCESS_CODE"))
+
+    def info() -> dict:
+        return {"service": "NVDA market intelligence", "roll_no": agent.s.roll_no, "mode": agent.s.data_mode,
+                "session_id": agent.s.session_id or None, "connect_enabled": guard.enabled,
+                "endpoints": ["/health", "/ready", "/prediction/latest", "/metrics", "/agent/status", "/docs",
+                              "POST /connect"],
+                "note": "Simulated research service, not investment advice."}
 
     @app.get("/")
-    def index():
-        return {"service": "NVDA market intelligence", "roll_no": agent.s.roll_no, "mode": agent.s.data_mode,
-                "endpoints": ["/health", "/ready", "/prediction/latest", "/metrics", "/agent/status", "/docs"],
-                "note": "Simulated research service, not investment advice."}
+    def index(request: Request):
+        # browsers get the dashboard with the connect pop-up; API clients get JSON
+        if "text/html" in request.headers.get("accept", ""):
+            return HTMLResponse(PAGE.read_text(encoding="utf-8"))
+        return info()
+
+    @app.get("/info")
+    def info_json():
+        return info()
+
+    @app.post("/connect")
+    async def connect(request: Request):
+        try:
+            body = await request.json()
+            assert isinstance(body, dict)
+        except Exception:  # noqa: BLE001
+            return JSONResponse({"error_code": "INVALID_BODY", "message": "JSON object expected"}, status_code=422)
+        ok, why = guard.check(body.get("access_code"))
+        if not ok:
+            return JSONResponse({"error_code": "FORBIDDEN", "message": why}, status_code=403)
+        try:
+            res = agent.connect_replay(body.get("market_api_url", ""), body.get("market_api_token", ""),
+                                       body.get("session_id", ""))
+        except ConnectError as e:
+            return JSONResponse({"error_code": "CONNECT_FAILED", "message": str(e)}, status_code=400)
+        return {"status": "CONNECTED", **res}
 
     @app.get("/health")
     def health():

@@ -10,6 +10,7 @@ Agent states exposed on /agent/status:
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import threading
@@ -24,6 +25,7 @@ from . import metrics as M
 from . import policy
 from .client import MarketClient, retry_after_seconds
 from .config import Settings
+from .connect import ConnectError, load_connection, save_connection, validate_connection
 from .data import load_csv_records, snapshot_sha256, validate_bars
 from .drift import data_drift, performance_drift
 from .features import MIN_HISTORY, rolling_baseline, training_frame
@@ -68,6 +70,7 @@ class Agent:
         self.last_payload: dict | None = self.store.get("last_payload")
         self.history: pd.DataFrame | None = None
         self.evidence_deadline: float | None = None
+        self._connect_lock = threading.Lock()
 
     # ------------------------------------------------------------------ model
     @property
@@ -159,6 +162,39 @@ class Agent:
                 "evidence_outbox_pending": self.store.outbox_pending_count()}
 
     # ------------------------------------------------------------------ loops
+    def connect_replay(self, market_api_url: str, market_api_token: str, session_id: str) -> dict:
+        """Switch a running offline service to replay mode against an instructor API.
+
+        Connection configuration only (allowed after freeze): thresholds and policy are untouched.
+        The URL is validated (scheme, no /v1, no private/link-local hosts unless explicitly allowed),
+        the session is verified with an authenticated GET /v1/session, then the normal listener and
+        evidence loops start exactly as if the service had booted in replay mode.
+        """
+        with self._connect_lock:
+            if self.s.replay:
+                raise ConnectError("already connected in replay mode (session %s)" % self.s.session_id)
+            url, token, sid = validate_connection(market_api_url, market_api_token, session_id)
+            client = MarketClient(url, token)
+            status, body, _ = client.session()
+            if status in (401, 403):
+                raise ConnectError(f"instructor API rejected the credentials (HTTP {status})")
+            if status != 200 or not isinstance(body, dict):
+                raise ConnectError(f"GET /v1/session failed (HTTP {status})")
+            if body.get("session_id") != sid:
+                raise ConnectError(f"session mismatch: server reports {body.get('session_id')!r}")
+            self.s = dataclasses.replace(self.s, data_mode="replay", market_api_url=url,
+                                         market_api_token=token, session_id=sid)
+            self.client = client
+            self.tracer.session_id = sid
+            self.tracer.central = self.store.enqueue_evidence
+            self.last_payload = None  # the offline forecast is not a replay prediction
+            self.tracer.event(None, "FETCH", "CONNECTED", {"market_api_url": url, "phase": body.get("phase"),
+                                                           "source": "web_connect_form"}, self.model_version)
+            save_connection(self.evidence, url, token, sid)
+            threading.Thread(target=self._listen, name="agent", daemon=True).start()
+            threading.Thread(target=self._evidence_loop, name="evidence", daemon=True).start()
+            return {"mode": "replay", "session_id": sid, "phase": body.get("phase"), "event_id": body.get("event_id")}
+
     def start(self) -> None:
         threading.Thread(target=self._main, name="agent", daemon=True).start()
         if self.s.replay:
@@ -178,7 +214,16 @@ class Agent:
                 self.offline_forecast()
             except Exception as e:  # noqa: BLE001
                 self.tracer.event(None, "ERROR", "OFFLINE_FORECAST_FAILED", {"error": str(e)}, self.model_version)
+            saved = load_connection(self.evidence)
+            if saved:  # re-apply a connection made through the web form before a restart
+                try:
+                    self.connect_replay(**saved)
+                except ConnectError as e:
+                    log.warning("saved connection not re-applied: %s", e)
             return
+        self._listen()
+
+    def _listen(self) -> None:
         self.state = "WAITING"
         while not self.stop.is_set():
             interval = self.s.poll_seconds

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVDA Market Intelligence · 22I-0928</title>
+<style>
+  :root { --bg:#0f1720; --card:#17212c; --line:#26323f; --text:#e6edf3; --muted:#8b98a5;
+          --accent:#4ea1ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0; }
+  .pill { padding:3px 10px; border-radius:999px; font-size:13px; border:1px solid var(--line); color:var(--muted); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); } .pill.warn { color:var(--warn); border-color:var(--warn); }
+  .pill.bad { color:var(--bad); border-color:var(--bad); }
+  main { padding:24px 28px; display:grid; gap:18px; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; }
+  .card h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 12px; }
+  .big { font-size:34px; font-weight:650; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:6px 14px; margin:0; }
+  dt { color:var(--muted); } dd { margin:0; word-break:break-all; }
+  button { background:var(--accent); color:#04111f; border:0; border-radius:8px; padding:9px 16px; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  a { color:var(--accent); }
+  .links a { margin-right:14px; }
+  .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; padding:16px; }
+  .backdrop.show { display:flex; }
+  .modal { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:24px; width:100%; max-width:520px; }
+  .modal h2 { margin:0 0 6px; font-size:19px; }
+  .modal p { color:var(--muted); margin:0 0 16px; font-size:14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 4px; }
+  input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#0d141c; color:var(--text); font-size:14px; }
+  .row { display:flex; gap:10px; justify-content:flex-end; margin-top:18px; }
+  .msg { margin-top:12px; font-size:14px; min-height:20px; }
+  .msg.bad { color:var(--bad); } .msg.ok { color:var(--ok); }
+  footer { padding:0 28px 24px; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NVDA Market Intelligence</h1>
+  <span class="pill">roll 22I-0928</span>
+  <span id="mode" class="pill">mode …</span>
+  <span id="ready" class="pill">…</span>
+  <span style="flex:1"></span>
+  <button id="openConnect">Connect to instructor server</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Latest prediction</h2>
+    <div id="pDir" class="big">…</div>
+    <dl id="pDetails"></dl>
+  </section>
+  <section class="card">
+    <h2>Agent status</h2>
+    <dl id="status"></dl>
+  </section>
+  <section class="card">
+    <h2>Endpoints</h2>
+    <div class="links">
+      <a href="/prediction/latest">/prediction/latest</a><a href="/agent/status">/agent/status</a>
+      <a href="/ready">/ready</a><a href="/health">/health</a><a href="/metrics">/metrics</a><a href="/docs">/docs</a>
+    </div>
+    <p style="color:var(--muted);font-size:14px;margin-top:14px">
+      Offline mode serves an inference on the latest development bar and never contacts the instructor API.
+      Connecting switches this running service to replay mode: it polls your server, validates data, checks
+      drift, and submits one prediction (or justified abstention) per event automatically, with evidence.
+      Thresholds and the quality gate are frozen in code and cannot be changed here.
+    </p>
+  </section>
+</main>
+<footer>Simulated research service, not investment advice. Page refreshes every 5 s.</footer>
+
+<div id="backdrop" class="backdrop" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <form id="connectForm" class="modal" autocomplete="off">
+    <h2 id="cTitle">Connect to your market API</h2>
+    <p>Enter your instructor server details. The connection is verified with an authenticated
+       <code>GET /v1/session</code> before replay starts.</p>
+    <label for="url">Market API base URL (without /v1)</label>
+    <input id="url" name="market_api_url" placeholder="https://your-server.example" required>
+    <label for="token">Bearer token</label>
+    <input id="token" name="market_api_token" type="password" required>
+    <label for="session">Session ID</label>
+    <input id="session" name="session_id" placeholder="e.g. demo-01" required>
+    <label for="code">Access code (provided by the student)</label>
+    <input id="code" name="access_code" type="password" required>
+    <div id="cMsg" class="msg"></div>
+    <div class="row">
+      <button type="button" class="ghost" id="closeConnect">Close</button>
+      <button type="submit" id="submitBtn">Connect and start predictions</button>
+    </div>
+  </form>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "—").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dl = (el, obj) => { el.innerHTML = Object.entries(obj).map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(""); };
+let info = null, autoOpened = false;
+
+function openModal() { $("backdrop").classList.add("show"); $("cMsg").textContent = ""; $("url").focus(); }
+function closeModal() { $("backdrop").classList.remove("show"); }
+$("openConnect").onclick = openModal; $("closeConnect").onclick = closeModal;
+
+async function refresh() {
+  try {
+    info = await (await fetch("/info")).json();
+    const st = await (await fetch("/agent/status")).json();
+    const rd = await fetch("/ready");
+    $("mode").textContent = "mode " + info.mode + (info.session_id ? " · " + info.session_id : "");
+    $("mode").className = "pill " + (info.mode === "replay" ? "ok" : "warn");
+    $("ready").textContent = rd.ok ? "model ready" : "model not ready";
+    $("ready").className = "pill " + (rd.ok ? "ok" : "bad");
+    $("openConnect").style.display = info.mode === "replay" ? "none" : "";
+    dl($("status"), {state: st.state, last_action: st.last_action, last_event_id: st.last_event_id,
+       model_version: st.model_version, drift_detected: st.drift_detected, retraining: st.retraining,
+       last_receipt_id: st.last_receipt_id, evidence_outbox_pending: st.evidence_outbox_pending});
+    const pr = await fetch("/prediction/latest");
+    if (pr.ok) {
+      const p = await pr.json();
+      $("pDir").textContent = p.status === "PREDICTED" ? `${p.direction} · p(up) ${Number(p.probability_up).toFixed(3)}` : `ABSTAINED · ${p.reason_code}`;
+      dl($("pDetails"), {as_of: p.as_of, target_date: p.target_date, event_id: p.event_id, session_id: p.session_id,
+         model_version: p.model_version, trained_through: p.trained_through, drift_detected: p.drift_detected,
+         model_sha256: (p.model_sha256 || "").slice(0, 16) + "…", data_sha256: (p.data_sha256 || "").slice(0, 16) + "…"});
+    } else { $("pDir").textContent = "no prediction yet"; $("pDetails").innerHTML = ""; }
+    if (!autoOpened && info.mode !== "replay" && info.connect_enabled) { autoOpened = true; openModal(); }
+  } catch (e) { $("ready").textContent = "unreachable"; $("ready").className = "pill bad"; }
+}
+
+$("connectForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const body = Object.fromEntries(new FormData(ev.target).entries());
+  $("submitBtn").disabled = true; $("cMsg").className = "msg"; $("cMsg").textContent = "Verifying session…";
+  try {
+    const r = await fetch("/connect", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (r.ok) {
+      $("cMsg").className = "msg ok";
+      $("cMsg").textContent = `Connected to session ${j.session_id} (phase ${j.phase}). The listener is running.`;
+      $("token").value = ""; $("code").value = "";
+      setTimeout(closeModal, 1800); refresh();
+    } else { $("cMsg").className = "msg bad"; $("cMsg").textContent = j.message || ("HTTP " + r.status); }
+  } catch (e) { $("cMsg").className = "msg bad"; $("cMsg").textContent = "Request failed: " + e; }
+  $("submitBtn").disabled = false;
+};
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>
