@@ -1,0 +1,30 @@
+schema: '2.0'
+stages:
+  extract_nvda:
+    cmd: python scripts/extract_nvda.py data/raw/all_stocks_5yr.csv 
+      data/nvda.csv --end-date 2017-08-31 --manifest evidence/data_manifest.json
+    deps:
+    - path: data/raw/all_stocks_5yr.csv
+      hash: md5
+      md5: 6d2f3f2529cf6d8b443c8f4beee5638b
+      size: 29580549
+    - path: scripts/extract_nvda.py
+      hash: md5
+      md5: 00d6dae3948335acc5d1ad6edd5bb391
+      size: 2772
+    - path: src/nvda/data.py
+      hash: md5
+      md5: 3ca11fc6838f9d21caf36179525e3101
+      size: 10308
+    params:
+      params.yaml:
+        snapshot.end_date: '2017-08-31'
+    outs:
+    - path: data/nvda.csv
+      hash: md5
+      md5: 567e4acd32f97502f1f0a877662f15de
+      size: 50282
+    - path: evidence/data_manifest.json
+      hash: md5
+      md5: 95654fc802a37db5278186fb8995930d
+      size: 553
