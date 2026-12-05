@@ -116,8 +116,8 @@ not a trading system.
    α = 1e-4 (calibrated) and lengthened the test instead.
 4. **Leakage via a model trained past replay `as_of`.** Found while designing the mock (a replay starting
    in 2017 against a model trained through 2018). Added warm-up realignment and a hard guard.
+5. **Azure region policy.** `centralindia` was refused. Read the policy assignment's
+   `listOfAllowedLocations` and used `eastasia`.
 6. **DVC anonymous Azure read failed in CI.** `allow_anonymous_login` still went through
    `DefaultAzureCredential` and errored. Switched the read remote to DVC HTTP over the public blob URL,
    and verified with a fresh clone.
-5. **Azure region policy.** `centralindia` was refused. Read the policy assignment's
-   `listOfAllowedLocations` and used `eastasia`.
