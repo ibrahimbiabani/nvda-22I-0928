@@ -1,0 +1,17 @@
+{
+  "roll_no": "22I-0928",
+  "repo_url": "https://github.com/ibrahimbiabani/nvda-22I-0928",
+  "plan_path": "PLAN.md",
+  "challenge_path": "challenge.md",
+  "compose_path": "compose.yaml",
+  "test_command": "docker compose exec app make test",
+  "train_command": "docker compose exec app make train",
+  "evidence_path": "evidence/",
+  "prompt_log_path": "prompts.jsonl",
+  "model_manifest_path": "evidence/model_manifest.json",
+  "ci_workflow_path": ".github/workflows/ci.yml",
+  "decisions_path": "DECISIONS.md",
+  "dvc_remote": "azure://dvc (account nvda22i0928, anonymous read)",
+  "image": "ghcr.io/ibrahimbiabani/nvda-22i-0928",
+  "runtime_evidence": "named volume 'nvda_evidence' mounted at /evidence (agent_events.jsonl, predictions.jsonl, agent_receipts.jsonl, raw/ snapshots, agent_state.db)"
+}
