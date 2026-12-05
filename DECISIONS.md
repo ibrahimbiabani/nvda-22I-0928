@@ -121,3 +121,22 @@ not a trading system.
 6. **DVC anonymous Azure read failed in CI.** `allow_anonymous_login` still went through
    `DefaultAzureCredential` and errored. Switched the read remote to DVC HTTP over the public blob URL,
    and verified with a fresh clone.
+7. **Spec audit: four gaps found and fixed.** I re-read the instructor README requirement by requirement
+   against the code and evidence:
+   - `RETRAIN_REQUESTED` lacked the trigger **evidence ID** and data version. Every trace record now
+     carries its central `evidence_id`, and the retrain trigger references the exact `DRIFT_CHECK` record.
+     The e2e test asserts the link.
+   - **`make train` ignored replay visibility.** During replay it now rebuilds history from the archived
+     API snapshots, with the latest snapshot authoritative and malformed rows excluded, so it never
+     trains past `as_of`. Covered by a new test, and run inside the deployment: candidate nvda-v4 was
+     rejected by the gate (Brier 0.2557 > incumbent 0.2493 + 0.005).
+   - **`DATA_MODE` default.** With the old default, an instructor `.env` holding only URL, token and
+     session would have started in offline mode and submitted nothing. Now an unset `DATA_MODE`
+     auto-selects replay only when all three are present. An explicit `offline` still never contacts
+     the API.
+   - **MLflow lineage.** Superseded models kept `stage=production`. Promotion now archives the previous
+     run, so exactly one run is marked production.
+8. **Rehearsal skill check (not tuned on).** On the 19 clean mock events the model's Brier was 0.2708
+   against the baseline's 0.2578. It predicted UP every time, during a period with a 47% up-rate. With
+   n = 19 this is noise-level, so I did not retune thresholds on it. Doing so would overfit a tiny
+   window, and the frozen policy is chosen from walk-forward folds.

@@ -1,0 +1,167 @@
+{
+  "candidate": "logreg_c0.01",
+  "created_utc": "2026-12-05T07:14:43Z",
+  "data_sha256": "b1a7b1f3997a7134a87763f5f8f9325336e7adeaba1e309fbc0ca455b8fb0ce1",
+  "data_version": "snapshot:mock-01:final",
+  "fallback_baseline": false,
+  "features": [
+    "ret_1",
+    "ret_2",
+    "ret_5",
+    "ret_10",
+    "ret_20",
+    "vol_5",
+    "vol_20",
+    "range_hl",
+    "body_oc",
+    "sma_gap_10",
+    "sma_gap_20",
+    "vol_z20",
+    "up_rate_20"
+  ],
+  "gate": {
+    "baseline": {
+      "accuracy": 0.5,
+      "balanced_accuracy": 0.46875,
+      "brier": 0.2517592592592593,
+      "log_loss": 0.6967391537016054,
+      "n": 60,
+      "roc_auc": 0.46484375,
+      "up_rate": 0.5333333333333333
+    },
+    "candidate": {
+      "accuracy": 0.5333333333333333,
+      "balanced_accuracy": 0.5,
+      "brier": 0.25570480525031686,
+      "log_loss": 0.7050014211767,
+      "n": 60,
+      "roc_auc": 0.42410714285714285,
+      "up_rate": 0.5333333333333333
+    },
+    "candidate_fit_through": "2017-07-07",
+    "checks": {
+      "brier_vs_baseline": true,
+      "brier_vs_incumbent": false,
+      "probabilities_valid": true
+    },
+    "criteria": {
+      "holdout_rows": 60,
+      "max_brier_vs_baseline_ratio": 1.02,
+      "max_brier_vs_incumbent_margin": 0.005
+    },
+    "holdout_first": "2017-07-07",
+    "holdout_last": "2017-09-29",
+    "holdout_rows": 60,
+    "incumbent": {
+      "accuracy": 0.5333333333333333,
+      "balanced_accuracy": 0.5,
+      "brier": 0.24932853177730718,
+      "log_loss": 0.6917852860275034,
+      "n": 60,
+      "roc_auc": 0.5044642857142857,
+      "up_rate": 0.5333333333333333
+    },
+    "incumbent_version": "nvda-v3",
+    "passed": false
+  },
+  "lambda": 0.5,
+  "metrics": {
+    "gate": {
+      "baseline": {
+        "accuracy": 0.5,
+        "balanced_accuracy": 0.46875,
+        "brier": 0.2517592592592593,
+        "log_loss": 0.6967391537016054,
+        "n": 60,
+        "roc_auc": 0.46484375,
+        "up_rate": 0.5333333333333333
+      },
+      "candidate": {
+        "accuracy": 0.5333333333333333,
+        "balanced_accuracy": 0.5,
+        "brier": 0.25570480525031686,
+        "log_loss": 0.7050014211767,
+        "n": 60,
+        "roc_auc": 0.42410714285714285,
+        "up_rate": 0.5333333333333333
+      },
+      "candidate_fit_through": "2017-07-07",
+      "checks": {
+        "brier_vs_baseline": true,
+        "brier_vs_incumbent": false,
+        "probabilities_valid": true
+      },
+      "criteria": {
+        "holdout_rows": 60,
+        "max_brier_vs_baseline_ratio": 1.02,
+        "max_brier_vs_incumbent_margin": 0.005
+      },
+      "holdout_first": "2017-07-07",
+      "holdout_last": "2017-09-29",
+      "holdout_rows": 60,
+      "incumbent": {
+        "accuracy": 0.5333333333333333,
+        "balanced_accuracy": 0.5,
+        "brier": 0.24932853177730718,
+        "log_loss": 0.6917852860275034,
+        "n": 60,
+        "roc_auc": 0.5044642857142857,
+        "up_rate": 0.5333333333333333
+      },
+      "incumbent_version": "nvda-v3",
+      "passed": false
+    },
+    "selection_summary": {
+      "baseline_walk_forward_brier": 0.25053,
+      "holdout": {
+        "baseline": {
+          "accuracy": 0.5267857142857143,
+          "balanced_accuracy": 0.47732426303854875,
+          "brier": 0.250796130952381,
+          "log_loss": 0.6949058638598401,
+          "n": 112,
+          "roc_auc": 0.45400064787819894,
+          "up_rate": 0.5625
+        },
+        "first_date": "2017-04-24",
+        "last_date": "2017-09-29",
+        "model": {
+          "accuracy": 0.5625,
+          "balanced_accuracy": 0.5,
+          "brier": 0.24880747765205297,
+          "log_loss": 0.6908230121202639,
+          "n": 112,
+          "roc_auc": 0.46031746031746024,
+          "up_rate": 0.5625
+        }
+      },
+      "lambda": 0.5,
+      "selected": "logreg_c0.01",
+      "walk_forward_brier": {
+        "hgb_small": 0.25053,
+        "logreg_c0.01": 0.24864,
+        "logreg_c0.1": 0.24952,
+        "logreg_c1": 0.24938
+      }
+    }
+  },
+  "mlflow_error": null,
+  "mlflow_run_id": "546c1a46e25d473ba9d522e9834e21e7",
+  "model_path": "/models/versions/nvda-v4/model.joblib",
+  "model_sha256": "e7ad64438fd5b9993d3404588baf9fe133f99ea9727841eb9ce3ec399d2cae81",
+  "rejected_utc": "2026-12-05T07:14:44Z",
+  "spec": {
+    "C": 0.01,
+    "family": "logreg"
+  },
+  "stage": "rejected",
+  "train_rows": 750,
+  "trained_through": "2017-10-02",
+  "trigger": {
+    "git_rev": null,
+    "latest_snapshot": "raw/mock-01/final.json",
+    "source": "replay_visible_snapshots",
+    "type": "manual_initial_training"
+  },
+  "version": "nvda-v4"
+}

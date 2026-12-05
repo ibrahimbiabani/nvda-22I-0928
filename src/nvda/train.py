@@ -1,6 +1,8 @@
-"""Offline/initial training entry point (``make train``).
+"""Training entry point (``make train``).
 
-Trains on the validated dataset at DATASET_PATH (or ``--data``), runs model
+Offline: trains on the validated dataset at DATASET_PATH (or ``--data``).
+Replay: trains on the currently visible data, rebuilt from the archived API snapshots
+under ``<EVIDENCE_PATH>/raw/<SESSION_ID>/`` (never on future rows). Then runs model
 selection + quality gate, registers and (if it passes) promotes the model, logs
 the run to MLflow and writes ``<EVIDENCE_PATH>/model_manifest.json``.
 """
@@ -14,6 +16,7 @@ from pathlib import Path
 
 from .config import load_settings
 from .data import file_sha256, load_csv_records, snapshot_sha256, validate_bars
+from .history import merge_history
 from .lifecycle import train_and_maybe_promote
 from .registry import Registry
 from .tracing import Tracer
@@ -77,6 +80,34 @@ def write_model_manifest(evidence: Path, registry: Registry) -> dict | None:
     return out
 
 
+def visible_replay_history(evidence: Path, session_id: str | None):
+    """Rebuild the currently visible history from the archived replay snapshots.
+
+    Snapshots are replayed in arrival order with the same rules as the agent: each snapshot is
+    validated and is authoritative for the dates it covers. Returns ``(clean_frame, data_sha256 of
+    the latest snapshot, path of the latest snapshot)`` or ``None`` if nothing has been received yet.
+    """
+    d = Path(evidence) / "raw" / (session_id or "offline")
+    files = sorted(d.glob("*.json"), key=lambda p: p.stat().st_mtime) if d.exists() else []
+    hist, latest = None, None
+    for p in files:
+        try:
+            body = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        bars = body.get("bars") if isinstance(body, dict) else None
+        if not isinstance(bars, list) or not bars:
+            continue
+        rep = validate_bars(bars, as_of=body.get("as_of"))
+        if rep.clean.empty:
+            continue
+        hist = merge_history(hist, rep.clean, rep.clean["date"].iloc[0])
+        latest = (bars, p)
+    if hist is None:
+        return None
+    return hist, snapshot_sha256(latest[0]), latest[1].relative_to(evidence).as_posix()
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     s = load_settings()
@@ -85,18 +116,28 @@ def main() -> int:
     ap.add_argument("--trigger", default="manual_initial_training")
     args = ap.parse_args()
 
-    data = Path(args.data)
-    records = load_csv_records(data)
-    report = validate_bars(records)
-    if report.issues:
-        log.warning("validation issues (rows excluded): %s", report.summary()["issue_counts"])
     tracer = Tracer(s.evidence_path, s.roll_no, session_id=s.session_id or None, central=None)
     registry = Registry(s.models_path)
+
+    visible = visible_replay_history(s.evidence_path, s.session_id) if (s.replay and args.data == str(s.dataset_path)) else None
+    if visible is not None:
+        # replay: train only on the data the instructor API has made visible so far
+        clean, data_sha, ref = visible
+        trigger = {"type": args.trigger, "source": "replay_visible_snapshots", "latest_snapshot": ref,
+                   "git_rev": git_rev()}
+        data_version = f"snapshot:{s.session_id}:{Path(ref).stem}"
+    else:
+        data = Path(args.data)
+        records = load_csv_records(data)
+        report = validate_bars(records)
+        if report.issues:
+            log.warning("validation issues (rows excluded): %s", report.summary()["issue_counts"])
+        clean, data_sha = report.clean, snapshot_sha256(records)
+        trigger = {"type": args.trigger, "dataset": data.name, "file_sha256": file_sha256(data), "git_rev": git_rev()}
+        data_version = dvc_data_version(data)
+
     result = train_and_maybe_promote(
-        report.clean, registry,
-        trigger={"type": args.trigger, "dataset": data.name, "file_sha256": file_sha256(data), "git_rev": git_rev()},
-        data_sha256=snapshot_sha256(records),
-        data_version=dvc_data_version(data),
+        clean, registry, trigger=trigger, data_sha256=data_sha, data_version=data_version,
         mlflow_uri=s.mlflow_tracking_uri,
         emit=lambda a, o, d: tracer.event(None, a, o, d, model_version=None),
     )

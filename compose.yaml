@@ -2,7 +2,7 @@ name: nvda
 
 x-app-env: &app-env
   ROLL_NO: ${ROLL_NO:-}
-  DATA_MODE: ${DATA_MODE:-offline}
+  DATA_MODE: ${DATA_MODE:-}   # unset: replay if URL+token+session are all set, else offline
   DATASET_PATH: ${DATASET_PATH:-/data/nvda.csv}
   MARKET_API_URL: ${MARKET_API_URL:-}
   MARKET_API_TOKEN: ${MARKET_API_TOKEN:-}

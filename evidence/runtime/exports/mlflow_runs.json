@@ -55,7 +55,7 @@
       "model_version": "nvda-v1",
       "model_sha256": "f07c8b5903fbfc408e82115c3d75fd4a0e25f6262edb06c0224c975adb9df356",
       "gate_passed": "True",
-      "stage": "production"
+      "stage": "archived"
     },
     "artifacts": [
       "manifest.json",
@@ -126,7 +126,7 @@
       "model_version": "nvda-v2",
       "model_sha256": "ddbfd4c7f38f29448f3ef28b02a36d5c0d5d256f06165435c075c04b6c629fbf",
       "gate_passed": "True",
-      "stage": "production"
+      "stage": "archived"
     },
     "artifacts": [
       "manifest.json",
@@ -198,6 +198,77 @@
       "model_sha256": "f7f078aa83f69853ea160b20114c8591d35062cd27e09409c79e9e3edc9dfe25",
       "gate_passed": "True",
       "stage": "production"
+    },
+    "artifacts": [
+      "manifest.json",
+      "model.joblib",
+      "selection.json"
+    ]
+  },
+  {
+    "run_id": "546c1a46e25d473ba9d522e9834e21e7",
+    "run_name": "nvda-v4",
+    "status": "FINISHED",
+    "start_time": 1796454884708,
+    "params": {
+      "candidate": "logreg_c0.01",
+      "lambda": "0.5",
+      "spec": "{\"family\": \"logreg\", \"C\": 0.01}",
+      "train_rows": "750",
+      "trained_through": "2017-10-02",
+      "data_sha256": "b1a7b1f3997a7134a87763f5f8f9325336e7adeaba1e309fbc0ca455b8fb0ce1",
+      "data_version": "snapshot:mock-01:final",
+      "trigger": "manual_initial_training"
+    },
+    "metrics": {
+      "gate_candidate_n": 60.0,
+      "gate_candidate_brier": 0.25570480525031686,
+      "gate_candidate_log_loss": 0.7050014211767,
+      "gate_candidate_accuracy": 0.5333333333333333,
+      "gate_candidate_up_rate": 0.5333333333333333,
+      "gate_candidate_balanced_accuracy": 0.5,
+      "gate_candidate_roc_auc": 0.42410714285714285,
+      "gate_baseline_n": 60.0,
+      "gate_baseline_brier": 0.2517592592592593,
+      "gate_baseline_log_loss": 0.6967391537016054,
+      "gate_baseline_accuracy": 0.5,
+      "gate_baseline_up_rate": 0.5333333333333333,
+      "gate_baseline_balanced_accuracy": 0.46875,
+      "gate_baseline_roc_auc": 0.46484375,
+      "gate_incumbent_n": 60.0,
+      "gate_incumbent_brier": 0.24932853177730718,
+      "gate_incumbent_log_loss": 0.6917852860275034,
+      "gate_incumbent_accuracy": 0.5333333333333333,
+      "gate_incumbent_up_rate": 0.5333333333333333,
+      "gate_incumbent_balanced_accuracy": 0.5,
+      "gate_incumbent_roc_auc": 0.5044642857142857,
+      "holdout_model_n": 112.0,
+      "holdout_model_brier": 0.24880747765205297,
+      "holdout_model_log_loss": 0.6908230121202639,
+      "holdout_model_accuracy": 0.5625,
+      "holdout_model_up_rate": 0.5625,
+      "holdout_model_balanced_accuracy": 0.5,
+      "holdout_model_roc_auc": 0.46031746031746024,
+      "holdout_baseline_n": 112.0,
+      "holdout_baseline_brier": 0.250796130952381,
+      "holdout_baseline_log_loss": 0.6949058638598401,
+      "holdout_baseline_accuracy": 0.5267857142857143,
+      "holdout_baseline_up_rate": 0.5625,
+      "holdout_baseline_balanced_accuracy": 0.47732426303854875,
+      "holdout_baseline_roc_auc": 0.45400064787819894,
+      "wf_baseline_brier": 0.25052978235967927,
+      "wf_logreg_c0.01_brier": 0.24864164468837727,
+      "wf_logreg_c0.1_brier": 0.24951651859103882,
+      "wf_logreg_c1_brier": 0.24938150438555215,
+      "wf_hgb_small_brier": 0.25052978235967927
+    },
+    "tags": {
+      "mlflow.user": "root",
+      "mlflow.runName": "nvda-v4",
+      "model_version": "nvda-v4",
+      "model_sha256": "e7ad64438fd5b9993d3404588baf9fe133f99ea9727841eb9ce3ec399d2cae81",
+      "gate_passed": "False",
+      "stage": "rejected"
     },
     "artifacts": [
       "manifest.json",

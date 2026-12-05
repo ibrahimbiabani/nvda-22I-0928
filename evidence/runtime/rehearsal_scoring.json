@@ -1,0 +1,17 @@
+{
+ "note": "Mock rehearsal on shifted 2017-09/10 data, 20 events. evt-0003 (malformed as_of bar, INVALID_DATA abstention) excluded from skill as in the instructor scoring rule. Sample is tiny: not a reliable skill estimate.",
+ "clean_scored_events": 19,
+ "predicted": 19,
+ "coverage": 1.0,
+ "accuracy": 0.474,
+ "balanced_accuracy": 0.5,
+ "model_brier": 0.2708,
+ "baseline_brier": 0.2578,
+ "skill_marks_formula_2x_clamp": 0,
+ "actual_up_rate": 0.474,
+ "predicted_up_share": 1.0,
+ "prob_range": [
+  0.545,
+  0.652
+ ]
+}

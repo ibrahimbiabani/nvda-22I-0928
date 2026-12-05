@@ -53,7 +53,13 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    mode = os.environ.get("DATA_MODE", "offline").strip().lower() or "offline"
+    mode = os.environ.get("DATA_MODE", "").strip().lower()
+    if not mode:
+        # DATA_MODE unset: an instructor .env with full connection details (URL, token, session)
+        # means replay; anything less is offline. An explicit DATA_MODE always wins, so an
+        # explicit offline never contacts the instructor API.
+        creds = all(os.environ.get(k, "").strip() for k in ("MARKET_API_URL", "MARKET_API_TOKEN", "SESSION_ID"))
+        mode = "replay" if creds else "offline"
     if mode not in ("offline", "replay"):
         raise ConfigError(f"DATA_MODE must be 'offline' or 'replay', got {mode!r}")
     s = Settings(

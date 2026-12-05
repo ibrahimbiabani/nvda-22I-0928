@@ -55,6 +55,8 @@ def test_passing_retrain_replaces_serving_model(env):
     if res["outcome"] == "promoted":
         assert reg.load_production()[2]["version"] == "nvda-v2"
         assert reg.production()["previous"] == "nvda-v1"
+        assert reg.manifest("nvda-v1")["stage"] == "archived"      # only one production model
+        assert reg.manifest("nvda-v2")["stage"] == "production"
     else:  # gate is allowed to reject, but then v1 must still serve
         assert res["outcome"] == "rejected" and reg.production()["version"] == "nvda-v1"
 

@@ -132,7 +132,7 @@
     "C": 0.01,
     "family": "logreg"
   },
-  "stage": "production",
+  "stage": "archived",
   "train_rows": 1238,
   "trained_through": "2018-02-07",
   "trigger": {

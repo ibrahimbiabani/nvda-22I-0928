@@ -142,3 +142,10 @@ _(Changes appended here with timestamp and reason.)_
 - Measured about 60 KB/s download, so a full `mlflow` install (pyarrow, matplotlib, flask) was impractical.
   The app image now uses `mlflow-skinny` with `sqlalchemy` and `alembic` (a tracking client on a SQLite
   backend). The MLflow UI service uses the official `ghcr.io/mlflow/mlflow` image.
+
+### 2026-12-05: verification against the instructor specification
+- Audited every requirement and rubric line of the instructor README against the code and evidence.
+  This added four fixes (see DECISIONS.md §8, items 7–8): an evidence-ID link from retrain to drift,
+  `make train` on replay-visible data, `DATA_MODE` auto-detection from instructor credentials, and
+  archiving superseded MLflow runs.
+- Left for the lab: the individualized exercise (`challenge.md`), issued by the instructor during the lab.

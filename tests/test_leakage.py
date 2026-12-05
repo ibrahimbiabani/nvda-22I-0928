@@ -47,3 +47,39 @@ def test_prediction_ignores_rows_after_as_of(bars):
     tampered.loc[320:, "close"] *= 5  # rows after as_of must be irrelevant
     b = m.predict_latest(tampered.iloc[:320])
     assert a == b
+
+
+def test_make_train_in_replay_uses_only_visible_snapshots(tmp_path):
+    """`make train` during replay rebuilds history from archived API snapshots: the latest snapshot
+    is authoritative (repairs win), malformed rows are excluded, and nothing beyond as_of is used."""
+    import json
+    import os
+    import time
+
+    from conftest import synth_bars
+    from nvda.train import visible_replay_history
+
+    full = synth_bars(n=320)
+    rows = full.to_dict("records")
+    raw = tmp_path / "raw" / "s1"
+    raw.mkdir(parents=True)
+
+    def snap(name, upto, mutate=None):
+        bars = [dict(r) for r in rows[:upto]]
+        if mutate:
+            mutate(bars)
+        (raw / f"{name}.json").write_text(json.dumps({"as_of": bars[-1]["date"], "bars": bars}))
+        os.utime(raw / f"{name}.json", (time.time() + upto, time.time() + upto))
+
+    snap("warmup", 300)
+    snap("evt-0001", 301, lambda b: b[-1].update(close=None))          # malformed latest bar
+    snap("evt-0002", 302, lambda b: b[-2].update(close=b[-2]["high"]))  # repaired earlier bar
+    hist, sha, ref = visible_replay_history(tmp_path, "s1")
+
+    assert hist["date"].iloc[-1] == rows[301]["date"]             # visible as_of, never later
+    assert rows[302]["date"] not in set(hist["date"])
+    assert hist["date"].is_unique and hist["date"].is_monotonic_increasing
+    repaired = hist.loc[hist["date"] == rows[300]["date"], "close"].iloc[0]
+    assert repaired == rows[300]["high"]                           # latest snapshot authoritative
+    assert ref.endswith("evt-0002.json") and len(sha) == 64
+    assert visible_replay_history(tmp_path, "missing") is None

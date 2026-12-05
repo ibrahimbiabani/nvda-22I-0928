@@ -409,11 +409,13 @@ class Agent:
 
         if action in ("retrain_requested", "resume_blocked_retrain"):
             trigger = {"type": "drift" if action == "retrain_requested" else "resume_blocked",
-                       "event_id": eid, "drift_check_timestamp": drift_rec["timestamp_utc"],
+                       "event_id": eid, "evidence_id": drift_rec["evidence_id"],
+                       "drift_check_timestamp": drift_rec["timestamp_utc"],
                        "data_drift_detected": dd.get("detected"), "performance_drift_detected": pdr.get("detected"),
                        "statistic": dd.get("statistic"), "previous_pending": pending}
-            self.tracer.event(eid, "RETRAIN_REQUESTED", action.upper(), {"trigger": trigger,
-                                                                          "label_cutoff": merged["date"].iloc[-1]}, mv)
+            self.tracer.event(eid, "RETRAIN_REQUESTED", action.upper(), {
+                "trigger": trigger, "label_cutoff": merged["date"].iloc[-1],
+                "data_version": f"snapshot:{self.s.session_id}:{eid}", "data_sha256": data_sha}, mv)
             self.store.put("last_retrain_seq", seq)
             self.retrain_thread = threading.Thread(target=self._retrain, args=(trigger, merged.copy(), data_sha, eid),
                                                    name="retrain", daemon=True)

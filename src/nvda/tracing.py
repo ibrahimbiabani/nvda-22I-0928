@@ -62,21 +62,24 @@ class Tracer:
               model_version: str | None = None) -> dict[str, Any]:
         if action not in ACTIONS:
             raise ValueError(f"unknown action {action}")
+        with self._lock:
+            self._seq += 1
+            seq = self._seq
+        # evidence_id is assigned up front so the local trace and later evidence (e.g. a retrain
+        # trigger) can reference the exact central evidence record.
+        evidence_id = f"{(event_id or 'session')}-{action.lower()}-{seq:05d}-{utcnow_s()}"[:128]
         rec = {
             "timestamp_utc": utcnow(), "roll_no": self.roll_no, "session_id": self.session_id,
             "event_id": event_id, "action": action, "outcome": outcome,
-            "model_version": model_version, "details": _jsonable(details),
+            "model_version": model_version, "details": _jsonable(details), "evidence_id": evidence_id,
         }
         self.events.write(rec)
         self.last_action = action
         if self.central is not None:
-            with self._lock:
-                self._seq += 1
-                seq = self._seq
             self.central({
                 "schema_version": "1.0", "roll_no": self.roll_no, "session_id": self.session_id,
                 "event_id": event_id,
-                "evidence_id": f"{(event_id or 'session')}-{action.lower()}-{seq:05d}-{utcnow_s()}"[:128],
+                "evidence_id": evidence_id,
                 "timestamp_utc": utcnow_s(), "action": action, "outcome": outcome,
                 "model_version": model_version, "details": _shrink(rec["details"]),
             })

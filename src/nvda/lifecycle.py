@@ -229,7 +229,16 @@ def train_and_maybe_promote(
               "gate": gate, "mlflow_run_id": run_id, "fallback_baseline": fallback}
     if gate["passed"] or fallback:
         reason = "quality gate passed" if gate["passed"] else "initial model: gate failed, baseline fallback"
+        previous = (registry.production() or {}).get("version")
         pointer = registry.promote(manifest["version"], reason=reason, evidence={"trigger": trigger})
+        if previous and previous != manifest["version"]:
+            # exactly one MLflow run carries stage=production: the superseded model is archived
+            try:
+                prev_run = registry.manifest(previous).get("mlflow_run_id")
+                registry.update_manifest(previous, stage="archived", superseded_by=manifest["version"])
+                set_mlflow_tag(mlflow_uri, prev_run, "stage", "archived")
+            except Exception as e:  # noqa: BLE001 - lineage tagging must never block a promotion
+                log.warning("could not archive previous model %s: %s", previous, e)
         loaded = registry.load_production()
         serving_ok = bool(loaded and loaded[2]["version"] == manifest["version"])
         set_mlflow_tag(mlflow_uri, run_id, "stage", "production")

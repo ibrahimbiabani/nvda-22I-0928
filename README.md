@@ -29,8 +29,10 @@ docker compose up --build -d    # app :8000, MLflow :5000, Prometheus :9090, Ale
 curl localhost:8000/ready       # 200 once a model is loaded (trains on first boot if none exists)
 ```
 
-- **Offline** (`DATA_MODE=offline`, the default): uses `DATASET_PATH` only. It never contacts the
-  instructor API.
+- **Offline** (`DATA_MODE=offline`): uses `DATASET_PATH` only. It never contacts the instructor API.
+- **Mode selection when `DATA_MODE` is unset:** replay if `MARKET_API_URL`, `MARKET_API_TOKEN` and
+  `SESSION_ID` are all set, otherwise offline. An instructor `.env` with only the connection details
+  therefore starts the listener automatically.
 - **Replay** (`DATA_MODE=replay` + `MARKET_API_URL`, `MARKET_API_TOKEN`, `SESSION_ID`, `ROLL_NO`): the
   listener starts automatically on boot. If any of these is missing, the app exits with a clear
   configuration error.
@@ -48,7 +50,7 @@ docker compose exec app make test      # inside the deployment
 # or locally: pip install -r requirements.txt && make test
 ```
 
-There are 43 tests: data validation (every malformed type), date and label leakage, prediction contract,
+There are 45 tests: data validation (every malformed type), date and label leakage, prediction contract,
 duplicates and idempotence (including a restart), promotion, rejection and fallback, API endpoints, and
 an end-to-end agent run against the mock API (faults, drift, retrain). CI runs them on every push.
 
@@ -123,6 +125,9 @@ PROMOTE, REJECT, PREDICT, SUBMIT, ABSTAIN, ERROR.
   20 sessions.
 - Retraining after drift has little post-shift data at first. The quality gate may reject such
   candidates, and the incumbent keeps serving.
+- **Mock rehearsal skill:** on 19 clean mock events (Step 10) the model's Brier was 0.2708 vs the
+  baseline's 0.2578. It forecast UP throughout a 47%-up window. The sample is far too small to
+  measure skill, and the thresholds were not tuned on it.
 - The development data ends on 2018-02-07 (S&P 500 5-year file). Replay behaviour beyond it depends on
   the instructor's adjustment basis.
 
@@ -139,7 +144,7 @@ PROMOTE, REJECT, PREDICT, SUBMIT, ABSTAIN, ERROR.
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Tests + DVC pull, then build and publish to GHCR |
 | [dvc.yaml](dvc.yaml), [dvc.lock](dvc.lock), [.dvc/](.dvc/) | Data pipeline and versions |
 | [k8s/](k8s/) | Kubernetes bonus manifests |
-| [evidence/](evidence/) | Model and data manifests, MLflow run export, registry manifests; [evidence/runtime/](evidence/runtime/) holds the Compose replay traces and receipts |
+| [evidence/](evidence/) | Model and data manifests, MLflow run export, registry manifests; [evidence/runtime/](evidence/runtime/) holds the Compose replay traces, receipts, rehearsal scoring; [evidence/alerting/](evidence/alerting/) holds Slack delivery |
 | [prompts.jsonl](prompts.jsonl) | AI interaction log |
 | [submission.json](submission.json) / [challenge.md](challenge.md) | Submission metadata / individual exercise |
 
@@ -454,3 +459,56 @@ passed and `nvda-v1` was promoted.
 - Earlier, during the replay, `NVDADataQualityFailure` fired when the malformed event-3 bar was
   rejected. Delivery failed then only because the webhook had not been configured yet.
 - After the test the app came back ready (`nvda-v3`), and all 6 rules show `ok`/`inactive`.
+
+### Step 10: Verification against the instructor specification and rubric
+
+**What**
+- Re-read the instructor README section by section and checked each requirement against the running
+  system and the committed evidence, rather than against my own docs.
+- Access for the instructors:
+  - the Slack workspace has both instructors as members, auto-joined to `#nvda-alerts`;
+  - the GitHub repo is public, with collaborator invites sent to both instructors.
+
+**Gaps found and fixed**
+
+| Gap (spec reference) | Fix | Proof |
+|---|---|---|
+| Retraining evidence must include the **trigger evidence ID**, data version and label cutoff | Each trace record now carries its `evidence_id`. `RETRAIN_REQUESTED.trigger.evidence_id` points to the exact `DRIFT_CHECK`, and `data_version`/`data_sha256` were added | e2e test asserts the link |
+| `make train` must use **currently visible data during replay** | Replay mode rebuilds history from archived API snapshots (latest authoritative, malformed rows excluded, never past `as_of`) | New leakage test. Run in deployment: label cutoff 2017-10-02 = final visible date |
+| Instructor `.env` may hold only `ROLL_NO`/URL/token/session | An unset `DATA_MODE` auto-selects replay only with full connection details; an explicit `offline` never calls the API | New config test |
+| Deployed model must be identifiable in MLflow | Promotion archives the superseded run, so exactly one run has `stage=production` | Lifecycle test plus [exports](evidence/runtime/exports/mlflow_runs.json): v1/v2 archived, v3 production, v4 rejected |
+
+**Live rejection demo in the deployment**
+- `make train` in replay mode produced candidate `nvda-v4`.
+- Its Brier was 0.2557. It passed the baseline check (≤ 1.02 × 0.2518) but failed the incumbent check
+  (0.2493 + 0.005), so `REJECT` was recorded and `nvda-v3` keeps serving.
+- Together with Step 8's promotion, both gate outcomes are shown on the real stack, not only in unit
+  tests.
+
+**Rehearsal scoring**
+- Results ([evidence/runtime/rehearsal_scoring.json](evidence/runtime/rehearsal_scoring.json)), using the
+  instructor's rule (60-label causal baseline clipped to [0.05, 0.95], invalid-data event excluded):
+  - coverage 19/19;
+  - accuracy 0.474, balanced accuracy 0.500;
+  - Brier 0.2708 vs baseline 0.2578.
+- The model forecast UP every time. Reported honestly and not tuned on (n = 19).
+
+**Checked and already compliant**
+- **Contract:** every prediction payload, `predictions.jsonl`, `agent_events.jsonl` and
+  `agent_receipts.jsonl` record has exactly the contract keys.
+  - Evidence envelopes are at most 1.5 KB, and evidence IDs are unique and ≤ 128 chars.
+  - `direction` matches `probability_up > 0.5`, and `trained_through ≤ as_of` on all 19 predictions.
+- **Metrics:** all six required metrics (with label sets) are exposed. The Grafana dashboard covers data
+  quality, drift, submissions, latency and model lifecycle.
+- **Client handling:** 401/403/409/422 are not retried; 429/503 respect `Retry-After` within the
+  deadline; evidence delivery continues after FINISHED until `evidence_deadline_utc`.
+- **Raw snapshots** are archived per event and never overwritten (`/evidence/raw/<session>/`).
+- **Hygiene and repo files:**
+  - `.env.example` has all required keys, and `.env` and `.dvc/config.local` are ignored;
+  - no secrets in tracked files (scanned for Slack, Azure and GitHub token patterns);
+  - `submission.json` has all required keys with existing paths;
+  - `prompts.jsonl` entries have all required keys;
+  - the initial plan is the first commit.
+- **Tests:** 45 pass locally and inside the deployment (`docker compose exec app make test`).
+
+**Still open:** `challenge.md`. The individualized exercise is issued by the instructor during the lab.

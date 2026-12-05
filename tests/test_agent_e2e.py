@@ -115,6 +115,11 @@ def test_full_replay_against_mock(world):
     assert acts.count("DRIFT_CHECK") >= 16
     assert any(e["action"] == "DRIFT_CHECK" and e["outcome"] == "DETECTED" for e in events)
     assert "RETRAIN_REQUESTED" in acts
+    # the retrain request references the exact DRIFT_CHECK evidence record and carries data version + label cutoff
+    req = next(e for e in events if e["action"] == "RETRAIN_REQUESTED")
+    drift_ids = {e["evidence_id"] for e in events if e["action"] == "DRIFT_CHECK" and e["outcome"] == "DETECTED"}
+    assert req["details"]["trigger"]["evidence_id"] in drift_ids
+    assert req["details"]["data_version"] and req["details"]["label_cutoff"] and req["details"]["data_sha256"]
     if a.retrain_thread:
         a.retrain_thread.join(timeout=60)
     acts = [json.loads(l)["action"] for l in (tmp / "evidence" / "agent_events.jsonl").read_text().splitlines()]
@@ -195,6 +200,24 @@ def test_replay_requires_credentials(monkeypatch):
     monkeypatch.setenv("ROLL_NO", "22I-0928")
     with pytest.raises(ConfigError):
         load_settings()
+
+
+def test_mode_auto_detection(monkeypatch):
+    """DATA_MODE unset: full instructor connection details imply replay; otherwise offline.
+    An explicit DATA_MODE=offline always wins (never contacts the instructor API)."""
+    from nvda.config import load_settings
+    monkeypatch.delenv("DATA_MODE", raising=False)
+    monkeypatch.setenv("ROLL_NO", "22I-0928")
+    for k in ("MARKET_API_URL", "MARKET_API_TOKEN", "SESSION_ID"):
+        monkeypatch.delenv(k, raising=False)
+    assert load_settings().data_mode == "offline"
+    monkeypatch.setenv("MARKET_API_URL", "https://example.invalid")
+    assert load_settings().data_mode == "offline"            # partial credentials stay offline
+    monkeypatch.setenv("MARKET_API_TOKEN", "t")
+    monkeypatch.setenv("SESSION_ID", "s")
+    assert load_settings().data_mode == "replay"
+    monkeypatch.setenv("DATA_MODE", "offline")
+    assert load_settings().data_mode == "offline"
 
 
 def test_offline_mode_never_builds_a_client(tmp_path, monkeypatch):
