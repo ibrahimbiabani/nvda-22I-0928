@@ -118,7 +118,8 @@ services:
       MOCK_SCENARIO: ${MOCK_SCENARIO:-faults,shift}
       MOCK_EVENT_SECONDS: ${MOCK_EVENT_SECONDS:-20}
       MOCK_TOKEN: dev-token
-      MOCK_SESSION_ID: mock-01
+      MOCK_SESSION_ID: ${MOCK_SESSION_ID:-mock-01}
+      MOCK_SHIFT_AT: ${MOCK_SHIFT_AT:-4}
     ports:
       - "9000:9000"
     volumes:

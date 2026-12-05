@@ -116,6 +116,35 @@ class Agent:
         M.RETRAINS.labels(outcome=res["outcome"]).inc()
         self.load_model()
 
+    def offline_forecast(self) -> dict | None:
+        """Offline inference on the latest valid dataset bar, exposed at /prediction/latest.
+
+        Local inspection only: it is never submitted (offline mode has no client). target_date is
+        null because the next trading session is only ever supplied by the server, never computed.
+        """
+        if self.model is None or self.history is None or len(self.history) <= MIN_HISTORY:
+            return None
+        records = load_csv_records(self.s.dataset_path)
+        as_of = self.history["date"].iloc[-1]
+        with self.model_lock:
+            model, sha = self.model, self.model_sha
+        if model.trained_through > as_of:
+            return None
+        p = round(model.predict_latest(self.history), 6)
+        payload = {
+            "schema_version": "1.0", "roll_no": self.s.roll_no, "session_id": None, "event_id": None,
+            "symbol": SYMBOL, "as_of": as_of, "target_date": None, "status": "PREDICTED",
+            "direction": "UP" if p > 0.5 else "DOWN", "probability_up": p,
+            "model_version": model.version, "model_sha256": sha, "trained_through": model.trained_through,
+            "data_sha256": snapshot_sha256(records), "drift_detected": False, "reason_code": "OK",
+        }
+        self.tracer.event(None, "PREDICT", payload["direction"], {
+            "mode": "offline", "probability_up": p, "baseline": float(rolling_baseline(self.history).iloc[-1]),
+            "lambda": getattr(model, "lam", None), "submitted": False}, model.version)
+        self.last_payload = payload
+        M.LAST_PROB.set(p)
+        return payload
+
     # ------------------------------------------------------------------ status
     def status(self) -> dict[str, Any]:
         return {"roll_no": self.s.roll_no, "last_event_id": self.last_event_id, "state": self.state,
@@ -140,6 +169,10 @@ class Agent:
         if not self.s.replay:
             self.state = "OFFLINE_READY" if self.model else "OFFLINE_NO_MODEL"
             log.info("offline mode: central API is never contacted")
+            try:
+                self.offline_forecast()
+            except Exception as e:  # noqa: BLE001
+                self.tracer.event(None, "ERROR", "OFFLINE_FORECAST_FAILED", {"error": str(e)}, self.model_version)
             return
         self.state = "WAITING"
         while not self.stop.is_set():

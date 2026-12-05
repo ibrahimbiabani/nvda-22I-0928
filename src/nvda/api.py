@@ -11,6 +11,12 @@ from .agent import Agent
 def create_app(agent: Agent) -> FastAPI:
     app = FastAPI(title="NVDA market intelligence", version="1.0")
 
+    @app.get("/")
+    def index():
+        return {"service": "NVDA market intelligence", "roll_no": agent.s.roll_no, "mode": agent.s.data_mode,
+                "endpoints": ["/health", "/ready", "/prediction/latest", "/metrics", "/agent/status", "/docs"],
+                "note": "Simulated research service, not investment advice."}
+
     @app.get("/health")
     def health():
         return {"status": "ok", "roll_no": agent.s.roll_no}

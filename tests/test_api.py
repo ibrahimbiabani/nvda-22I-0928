@@ -34,6 +34,15 @@ def test_endpoints_before_and_after_model(tmp_path):
     assert r.status_code == 200 and r.json()["ready"] and r.json()["model_version"] == "nvda-v1"
     assert c.get("/agent/status").json()["state"] == "OFFLINE_READY"
 
+    # offline inference on the latest dataset bar is visible but never submitted
+    p = c.get("/prediction/latest").json()
+    assert p["status"] == "PREDICTED" and 0 <= p["probability_up"] <= 1
+    assert p["direction"] == ("UP" if p["probability_up"] > 0.5 else "DOWN")
+    assert p["as_of"] == synth_bars(500)["date"].iloc[-1] and p["target_date"] is None
+    assert p["trained_through"] <= p["as_of"] and len(p["model_sha256"]) == 64
+    assert a.client is None
+    assert "/prediction/latest" in c.get("/").json()["endpoints"]
+
 
 def test_metrics_exposes_required_names(tmp_path):
     c = TestClient(create_app(make_agent(tmp_path, with_data=False)))
