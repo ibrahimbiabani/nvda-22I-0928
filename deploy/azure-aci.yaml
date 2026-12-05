@@ -65,16 +65,18 @@ properties:
             assert hashlib.md5(b).hexdigest()=='42b763422347afac23e5491c4f9b03a7', 'dataset md5 mismatch';
             open('/data/nvda.csv','wb').write(b); print('dataset ok', len(b))" &&
             exec python -m nvda.main
-        # exec probes: ACI's httpGet probe mis-reported healthy 200 responses as failures and
-        # restarted the app, so the probes run the same check as the Docker HEALTHCHECK instead.
+        # exec probes: ACI's httpGet probe mis-reported healthy 200 responses as failures, and ACI
+        # splits exec arguments on commas, so the check is a comma-free one-liner with a probe timeout.
         livenessProbe:
           exec:
-            command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+            command: ["python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
           initialDelaySeconds: 120
           periodSeconds: 30
+          timeoutSeconds: 10
           failureThreshold: 5
         readinessProbe:
           exec:
-            command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+            command: ["python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
           initialDelaySeconds: 30
           periodSeconds: 15
+          timeoutSeconds: 10

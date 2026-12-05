@@ -1,6 +1,8 @@
-# Public deployment check 2026-12-05T08:09Z
-# Azure Container Instances (eastasia): app ghcr.io/ibrahimbiabani/nvda-22i-0928:sha-05b7f06 + Caddy HTTPS sidecar (Let's Encrypt). Public ports 80/443 only.
+# Public deployment check 2026-12-05T08:36Z
+# Azure Container Instances (eastasia): app ghcr.io/ibrahimbiabani/nvda-22i-0928:sha-43089cb + Caddy HTTPS sidecar (Let's Encrypt). Public ports 80/443 only.
 # URL: https://nvda-22i-0928.eastasia.azurecontainer.io
+# Redeployed 08:29Z with the comma-free exec probe. At 08:36Z (past the 120 s delay + 5 x 30 s failure window that killed the
+# previous deployment) both containers had restartCount 0; one isolated liveness failure at the first check, all later checks passed.
 
 GET / (browser) -> 200 ; connect pop-up present: 1
 GET http://nvda-22i-0928.eastasia.azurecontainer.io/ -> 308 -> https://nvda-22i-0928.eastasia.azurecontainer.io/
@@ -18,7 +20,7 @@ GET /agent/status -> 200
 {"roll_no":"22I-0928","last_event_id":null,"state":"OFFLINE_READY","last_action":"PREDICT","model_version":"nvda-v1","drift_detected":false,"last_receipt_id":null,"mode":"offline","retraining":false,"evidence_outbox_pending":0}
 
 GET /prediction/latest -> 200
-{"schema_version":"1.0","roll_no":"22I-0928","session_id":null,"event_id":null,"symbol":"NVDA","as_of":"2018-02-07","target_date":null,"status":"PREDICTED","direction":"UP","probability_up":0.586863,"model_version":"nvda-v1","model_sha256":"f44da9b6e827bd4c1c11afa312827e1f3d5d53b96b13fb925cd71a959f1d7a54","trained_through":"2018-02-07","data_sha256":"6037638e0fd9636d2809a520d7210c8c74c55f47d76f0d87f249b85ff44acbd8","drift_detected":false,"reason_code":"OK"}
+{"schema_version":"1.0","roll_no":"22I-0928","session_id":null,"event_id":null,"symbol":"NVDA","as_of":"2018-02-07","target_date":null,"status":"PREDICTED","direction":"UP","probability_up":0.586863,"model_version":"nvda-v1","model_sha256":"09a778c0194391d8e03d6b07017f0b263e16f75f9f89a44b04c7cb371456a8a5","trained_through":"2018-02-07","data_sha256":"6037638e0fd9636d2809a520d7210c8c74c55f47d76f0d87f249b85ff44acbd8","drift_detected":false,"reason_code":"OK"}
 
 POST /connect wrong access code -> 403
 

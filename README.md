@@ -813,7 +813,15 @@ passed and `nvda-v1` was promoted.
 - **The first deploy left HTTP port 8000 public** next to HTTPS. I redeployed with only 80/443 exposed.
 - **Azure's `httpGet` probes reported healthy `200` responses as failures** and killed the app once
   during start-up. That would have interrupted a running replay. I switched to `exec` probes (the
-  same check as the Docker `HEALTHCHECK`) with a 120 s initial delay. Verified: 0 restarts.
+  same check as the Docker `HEALTHCHECK`) with a 120 s initial delay.
+- **The first `exec` probe was itself broken.** ACI splits exec arguments at commas, so the one-liner
+  `urlopen('http://localhost:8000/health', timeout=5)` reached Python cut in half and failed with a
+  `SyntaxError`. Every liveness check failed, and the platform killed the app about 4.5 minutes after
+  each start, so the live link returned 502. The "0 restarts" I first recorded was read too early,
+  before the first liveness failure could land. The fix is a comma-free command
+  (`import urllib.request as u; u.urlopen('http://localhost:8000/health')`), with the timeout moved
+  to the probe's own `timeoutSeconds`. I re-checked restarts well past the probe window (see
+  `evidence/deploy/public_endpoints.txt`).
 
 **Verification**
 - **Tests** (`test_web_connect_switches_offline_service_to_replay`, `test_connect_guards`):
@@ -846,11 +854,13 @@ passed and `nvda-v1` was promoted.
 - **Avoiding double alerts.** The Compose stack already alerts through Alertmanager, so direct notify is
   opt-in and left off there.
 - **Certificate budget.** Every redeploy re-issues the HTTPS certificate (Let's Encrypt allows 5
-  identical certificates per week), so redeploys were batched. This was the 4th.
+  identical certificates per week), so redeploys were batched. The probe fix in Step 13 needed a 5th,
+  which uses up the week's budget. A further redeploy within the week would have to change the
+  hostname.
 
 **Verification**
 - **Test** `test_direct_slack_notifier_messages_and_gating`: off by default; drift, promote, reject and
   data-quality events produce messages; cooldown-suppressed drift, routine checks and accepted
   submissions don't.
 - **Live:** the Azure app booted, trained and promoted `nvda-v1`, which posted "Model promoted" to
-  `#nvda-alerts` from Azure. The app logs show no Slack errors, and both containers have 0 restarts.
+  `#nvda-alerts` from Azure. The app logs show no Slack errors.
