@@ -1,0 +1,43 @@
+groups:
+  - name: nvda
+    rules:
+      - alert: NVDADataQualityFailure
+        expr: increase(nvda_data_validation_failures_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Malformed bars in the NVDA snapshot"
+          description: "{{ $value | printf \"%.0f\" }} snapshot(s) with invalid bars in the last 15m. Invalid rows were excluded; check agent_events.jsonl VALIDATE details."
+
+      - alert: NVDADriftDetected
+        expr: nvda_drift_detected == 1
+        labels: {severity: warning}
+        annotations:
+          summary: "Data or performance drift detected for NVDA"
+          description: "KS max statistic {{ with query \"nvda_drift_statistic\" }}{{ . | first | value | printf \"%.3f\" }}{{ end }}. Automatic retraining is requested by the agent."
+
+      - alert: NVDASubmissionFailures
+        expr: increase(nvda_submission_failures_total[15m]) > 3
+        labels: {severity: critical}
+        annotations:
+          summary: "Prediction submissions failing"
+          description: "{{ $value | printf \"%.0f\" }} failed submission attempts in 15m."
+
+      - alert: NVDAModelNotReady
+        expr: nvda_ready == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "No serving model loaded"
+
+      - alert: NVDAAppDown
+        expr: up{job="nvda-app"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "NVDA app is not reachable by Prometheus"
+
+      - alert: NVDACandidateRejected
+        expr: increase(nvda_model_retrains_total{outcome=~"rejected|failed"}[30m]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "Retrained candidate rejected or failed; incumbent model still serving"

@@ -1,0 +1,127 @@
+name: nvda
+
+x-app-env: &app-env
+  ROLL_NO: ${ROLL_NO:-}
+  DATA_MODE: ${DATA_MODE:-offline}
+  DATASET_PATH: ${DATASET_PATH:-/data/nvda.csv}
+  MARKET_API_URL: ${MARKET_API_URL:-}
+  MARKET_API_TOKEN: ${MARKET_API_TOKEN:-}
+  SESSION_ID: ${SESSION_ID:-}
+  POLL_SECONDS: ${POLL_SECONDS:-5}
+  BARS_LIMIT: ${BARS_LIMIT:-750}
+  EVIDENCE_PATH: ${EVIDENCE_PATH:-/evidence}
+  MODELS_PATH: /models
+  MLFLOW_TRACKING_URI: sqlite:////mlruns/mlflow.db
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  app:
+    build: .
+    image: ghcr.io/ibrahimbiabani/nvda-22i-0928:local
+    environment: *app-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data:ro
+      - evidence:/evidence
+      - models:/models
+      - mlruns:/mlruns
+    restart: unless-stopped
+    networks: [nvda]
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command: >
+      mlflow server --backend-store-uri sqlite:////mlruns/mlflow.db
+      --default-artifact-root file:///mlruns/artifacts
+      --host 0.0.0.0 --port 5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlruns:/mlruns
+    restart: unless-stopped
+    networks: [nvda]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+    restart: unless-stopped
+    networks: [nvda]
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    # The Slack webhook comes only from the environment (.env) and is written to a
+    # tmpfs file at start-up, so it never appears in Git or in the config file.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        printf '%s' "$${SLACK_WEBHOOK_URL:-http://invalid.local/no-webhook-configured}" > /tmp/slack_webhook &&
+        exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
+    environment:
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager:/alertmanager
+    restart: unless-stopped
+    networks: [nvda]
+
+  grafana:
+    image: grafana/grafana-oss:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    restart: unless-stopped
+    networks: [nvda]
+
+  # Development only: my mock of the instructor API. Start with
+  #   docker compose --profile mock up -d
+  # and set MARKET_API_URL=http://mock-market:9000, MARKET_API_TOKEN=dev-token,
+  # SESSION_ID=mock-01, DATA_MODE=replay in .env.
+  mock-market:
+    image: ghcr.io/ibrahimbiabani/nvda-22i-0928:local
+    profiles: ["mock"]
+    command: ["python", "-m", "mockmarket.server"]
+    environment:
+      MOCK_DATASET: /data/nvda.csv
+      MOCK_START_DATE: ${MOCK_START_DATE:-2017-08-31}
+      MOCK_EVENTS: ${MOCK_EVENTS:-20}
+      MOCK_SCENARIO: ${MOCK_SCENARIO:-faults,shift}
+      MOCK_EVENT_SECONDS: ${MOCK_EVENT_SECONDS:-20}
+      MOCK_TOKEN: dev-token
+      MOCK_SESSION_ID: mock-01
+    ports:
+      - "9000:9000"
+    volumes:
+      - ./data:/data:ro
+    healthcheck:
+      disable: true
+    networks: [nvda]
+
+volumes:
+  evidence:
+  models:
+  mlruns:
+  prometheus:
+  alertmanager:
+  grafana:
+
+networks:
+  nvda:

@@ -1,0 +1,22 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: slack
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 2h
+
+receivers:
+  - name: slack
+    slack_configs:
+      # webhook read from a file written at container start from $SLACK_WEBHOOK_URL
+      - api_url_file: /tmp/slack_webhook
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
+        text: >-
+          {{ range .Alerts }}*{{ .Annotations.summary }}*
+          {{ if .Annotations.description }}{{ .Annotations.description }}{{ end }}
+          started: {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          {{ end }}
