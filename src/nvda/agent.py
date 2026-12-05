@@ -145,6 +145,11 @@ class Agent:
         M.LAST_PROB.set(p)
         return payload
 
+    def _k(self, name: str) -> str:
+        """Per-session store key: a new replay session must not inherit warm-up, cooldown or
+        pending-retrain state from an earlier session kept on the same persistent volume."""
+        return f"{self.s.session_id or 'offline'}:{name}"
+
     # ------------------------------------------------------------------ status
     def status(self) -> dict[str, Any]:
         return {"roll_no": self.s.roll_no, "last_event_id": self.last_event_id, "state": self.state,
@@ -220,7 +225,7 @@ class Agent:
 
     # ------------------------------------------------------------------ phases
     def _warmup(self) -> None:
-        if self.store.get("warmup_done"):
+        if self.store.get(self._k("warmup_done")):
             return
         status, body, _ = self.client.bars(self.s.bars_limit)
         if status == 200 and isinstance(body, dict) and isinstance(body.get("bars"), list):
@@ -249,7 +254,7 @@ class Agent:
                     emit=lambda a, o, d: self.tracer.event(None, a, o, d, self.model_version))
                 M.RETRAINS.labels(outcome=res["outcome"]).inc()
                 self.load_model()
-            self.store.put("warmup_done", True)
+            self.store.put(self._k("warmup_done"), True)
 
     def _handle_open(self, sess: dict) -> None:
         eid = sess.get("event_id")
@@ -421,10 +426,10 @@ class Agent:
             M.ROLLING_BRIER.labels(who="model").set(pdr["model_brier"])
             M.ROLLING_BRIER.labels(who="baseline").set(pdr["baseline_brier"])
 
-        seq = (self.store.get("event_seq", 0) or 0) + 1
-        self.store.put("event_seq", seq)
-        last_attempt = self.store.get("last_retrain_seq")
-        pending = self.store.get("retrain_pending")
+        seq = (self.store.get(self._k("event_seq"), 0) or 0) + 1
+        self.store.put(self._k("event_seq"), seq)
+        last_attempt = self.store.get(self._k("last_retrain_seq"))
+        pending = self.store.get(self._k("retrain_pending"))
         busy = bool(self.retrain_thread and self.retrain_thread.is_alive())
         new_alert = detected and (last_attempt is None or seq - last_attempt >= policy.RETRAIN_COOLDOWN_EVENTS)
         action = "none"
@@ -449,7 +454,7 @@ class Agent:
             self.tracer.event(eid, "RETRAIN_REQUESTED", action.upper(), {
                 "trigger": trigger, "label_cutoff": merged["date"].iloc[-1],
                 "data_version": f"snapshot:{self.s.session_id}:{eid}", "data_sha256": data_sha}, mv)
-            self.store.put("last_retrain_seq", seq)
+            self.store.put(self._k("last_retrain_seq"), seq)
             self.retrain_thread = threading.Thread(target=self._retrain, args=(trigger, merged.copy(), data_sha, eid),
                                                    name="retrain", daemon=True)
             self.retrain_thread.start()
@@ -465,7 +470,7 @@ class Agent:
             res = {"outcome": "failed", "error": str(e)}
             self.tracer.event(eid, "ERROR", "RETRAIN_EXCEPTION", {"error": str(e)}, self.model_version)
         M.RETRAINS.labels(outcome=res["outcome"]).inc()
-        self.store.put("retrain_pending", trigger if res["outcome"] == "blocked" else None)
+        self.store.put(self._k("retrain_pending"), trigger if res["outcome"] == "blocked" else None)
         if res["outcome"] == "promoted":
             self.load_model()
             self._export_model_manifest()

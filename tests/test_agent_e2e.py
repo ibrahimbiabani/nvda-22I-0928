@@ -158,6 +158,24 @@ def test_restart_does_not_change_accepted_decision(world):
     assert len(mock.predictions) == 1
 
 
+def test_new_session_warms_up_despite_earlier_session_on_same_volume(world):
+    """Regression: warm-up/cooldown state is per session. A rehearsal session stored on the same
+    persistent volume must not make the graded session skip its warm-up (found in replay #2)."""
+    mock, settings, tmp = world
+    a = boot(settings)
+    for k in ("warmup_done", "event_seq", "last_retrain_seq"):
+        a.store.put(f"mock-old:{k}", True if k == "warmup_done" else 99)
+    a.store.put("warmup_done", True)  # legacy global flag from the old layout is ignored too
+    assert mock.session()["phase"] == "WAITING"
+    a.poll_once()
+    assert a.store.get("s-test:warmup_done") is True
+    events = [json.loads(l) for l in (tmp / "evidence" / "agent_events.jsonl").read_text().splitlines()]
+    assert any(e["action"] == "FETCH" and e["outcome"] == "WARMUP" for e in events)
+    mock.advance()
+    a.poll_once()
+    assert a.store.get("s-test:event_seq") == 1           # cooldown counter starts fresh per session
+
+
 def test_pending_payload_is_resent_identically_after_transient_failure(world):
     mock, settings, tmp = world
     a = boot(settings)
