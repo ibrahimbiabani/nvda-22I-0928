@@ -79,3 +79,48 @@ Each step records what was done, why, how it was verified, and the commit that c
 - `git log` shows the plan as the first commit; `.env` is ignored (`git check-ignore .env`).
 
 **Next:** data ingestion, validation, and DVC snapshots once the development CSV is available.
+
+### Step 2: Data ingestion, validation and canonical hashing
+
+**What**
+- Profiled the supplied CSV. It is a multi-ticker S&P 500 file (`all_stocks_5yr.csv`, 505 tickers,
+  extra `Name` column). The NVDA subset has 1,259 sessions (2013-02-08 → 2018-02-07): sorted, unique
+  dates, no blanks, no OHLC violations, 54% UP transitions, 12 ties.
+- [scripts/extract_nvda.py](scripts/extract_nvda.py): reproducible extraction of NVDA rows with
+  exactly `date,open,high,low,close,volume`, copied verbatim (no cleaning), plus a manifest with source
+  and output SHA-256 and the validation summary.
+- [src/nvda/data.py](src/nvda/data.py):
+  - `load_csv_records`: loads raw bars and keeps bad values so the validator can see them.
+  - `validate_bars`: contract rules. Each failure is recorded as an issue and the row is excluded,
+    never repaired. Checks: ISO date, finite positive prices, `low ≤ open/close ≤ high`, integer
+    non-negative volume (zero allowed), no dates after `as_of`, identical duplicates collapsed, and
+    conflicting duplicates drop the whole date. Out-of-order input is flagged.
+  - `snapshot_sha256`: the spec's canonical JSON hash (`sort_keys`, compact separators,
+    `allow_nan=False`, stable date sort). Returns `None` if the snapshot can't be serialised.
+
+**Verification**
+- [tests/test_data.py](tests/test_data.py): 23 tests covering every malformed-row type (null/NaN/string
+  close, negative price, negative/fractional volume, bad OHLC, bad dates, missing fields), duplicates,
+  future rows, sorting, CSV loading, and hash equality with the spec's reference `json.dumps` call.
+
+### Step 3: DVC versioning with an online remote
+
+**What**
+- `dvc init`; raw CSV tracked with `dvc add` ([data/raw/all_stocks_5yr.csv.dvc](data/raw/all_stocks_5yr.csv.dvc)).
+- [dvc.yaml](dvc.yaml) stage `extract_nvda` (deps: raw CSV, script, validator; param
+  `snapshot.end_date`; output `data/nvda.csv`; metrics `evidence/data_manifest.json`).
+- **Online remote:** the `dvc-storage` branch of this repo holds the DVC cache. The default remote reads
+  it from `https://raw.githubusercontent.com/ibrahimbiabani/nvda-22I-0928/dvc-storage`, with no
+  credentials needed.
+- **Snapshot v1** (initial training snapshot): `end_date: 2017-08-31` → 1,150 rows, md5
+  `567e4acd…`, sha256 `d2028ab0…` (see `dvc.lock` and `evidence/data_manifest.json`).
+
+**Why GitHub for storage:** Azure and DagsHub were tried first. DagsHub registration was closed, and an
+Azure account couldn't be created within the lab time. GitHub raw HTTPS needs no extra account and is
+publicly readable by graders and CI.
+
+**Verification**
+- `dvc push` uploaded 2 objects. `curl` on the raw URL of the v1 object returned HTTP 200 with
+  50,282 bytes, matching `dvc.lock`.
+
+**How to retrieve the data:** `pip install dvc && dvc pull` (any revision: `git checkout <rev> && dvc pull`).

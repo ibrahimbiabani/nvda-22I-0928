@@ -104,3 +104,21 @@ that pass a fixed quality gate.
 ## Plan evolution
 
 _(Changes appended here with timestamp and reason.)_
+
+### 2026-12-05: development dataset is multi-ticker
+- The supplied file is `all_stocks_5yr.csv` (505 S&P 500 tickers, 2013-02-08 to 2018-02-07,
+  extra `Name` column), not an NVDA-only CSV. **Change:** a DVC stage (`extract_nvda`) filters
+  `Name == NVDA` into `data/nvda.csv` with exactly the contract columns (1,259 rows). Other
+  tickers are not used, because the replay API serves NVDA only.
+- NVDA rows profiled: sorted, unique dates, no blanks, no OHLC violations, 54% UP transitions,
+  12 ties (counted as DOWN).
+
+### 2026-12-05: DVC remote must be online
+- **Change:** the planned packaged local remote was replaced by an online remote. Azure Blob and
+  DagsHub were tried first, but account creation was blocked or too slow for the lab clock.
+  **Final choice:** a dedicated orphan branch `dvc-storage` in this GitHub repo holds the DVC
+  content-addressed cache. The default remote `github` reads it over HTTPS
+  (`raw.githubusercontent.com`), so graders and CI can run `dvc pull` without credentials. Pushing
+  goes through a local worktree of that branch (`github-push`, in `.dvc/config.local`), then `git push`.
+- Snapshot versioning via `params.yaml: snapshot.end_date`: v1 = through 2017-08-31 (1,150 rows),
+  v2 = full history through 2018-02-07.

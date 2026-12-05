@@ -1,0 +1,14 @@
+stages:
+  extract_nvda:
+    cmd: python scripts/extract_nvda.py data/raw/all_stocks_5yr.csv data/nvda.csv --end-date ${snapshot.end_date} --manifest evidence/data_manifest.json
+    deps:
+      - data/raw/all_stocks_5yr.csv
+      - scripts/extract_nvda.py
+      - src/nvda/data.py
+    params:
+      - snapshot.end_date
+    outs:
+      - data/nvda.csv
+    metrics:
+      - evidence/data_manifest.json:
+          cache: false
