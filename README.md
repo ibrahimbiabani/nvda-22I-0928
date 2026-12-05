@@ -6,51 +6,142 @@ data quality and drift, and retrains and promotes models under a fixed quality g
 
 Assignment spec: [hammadmajeed/mlops_fall_26_open_lab](https://github.com/hammadmajeed/mlops_fall_26_open_lab)
 
-> **Status:** in progress. This README is updated as each step is completed. See the
-> [Work log](#work-log) for the full step-by-step breakdown.
+> This README is updated as each step is completed. See the [Work log](#work-log) for the full
+> step-by-step breakdown of the work.
 
 ## Contents
 
-- [Quick start](#quick-start) _(filled in once Compose is ready)_
-- [Testing](#testing) _(TBD)_
-- [Training](#training) _(TBD)_
+- [Quick start](#quick-start)
+- [Testing](#testing)
+- [Training](#training)
 - [Architecture](#architecture)
+- [Endpoints and agent states](#endpoints-and-agent-states)
 - [Limitations](#limitations)
 - [Repository map](#repository-map)
 - [Work log](#work-log)
 
 ## Quick start
 
-_To be completed once the Docker Compose stack exists._
+```bash
+cp .env.example .env            # set ROLL_NO; SLACK_WEBHOOK_URL is a private runtime secret
+pip install dvc && dvc pull     # data from Azure Blob (anonymous read), or use the instructor CSV
+docker compose up --build -d    # app :8000, MLflow :5000, Prometheus :9090, Alertmanager :9093, Grafana :3000
+curl localhost:8000/ready       # 200 once a model is loaded (trains on first boot if none exists)
+```
+
+- **Offline** (`DATA_MODE=offline`, the default): uses `DATASET_PATH` only. It never contacts the
+  instructor API.
+- **Replay** (`DATA_MODE=replay` + `MARKET_API_URL`, `MARKET_API_TOKEN`, `SESSION_ID`, `ROLL_NO`): the
+  listener starts automatically on boot. If any of these is missing, the app exits with a clear
+  configuration error.
+- **Local rehearsal against my mock of the instructor API:**
+  1. Set `DATA_MODE=replay`, `MARKET_API_URL=http://mock-market:9000`, `MARKET_API_TOKEN=dev-token` and
+     `SESSION_ID=mock-01` in `.env`.
+  2. Run `docker compose --profile mock up -d`.
+- **Stop without losing state:** `docker compose down`. Named volumes `evidence`, `models` and `mlruns`
+  are kept.
 
 ## Testing
 
-_TBD: `make test` inside the app container._
+```bash
+docker compose exec app make test      # inside the deployment
+# or locally: pip install -r requirements.txt && make test
+```
+
+There are 43 tests: data validation (every malformed type), date and label leakage, prediction contract,
+duplicates and idempotence (including a restart), promotion, rejection and fallback, API endpoints, and
+an end-to-end agent run against the mock API (faults, drift, retrain). CI runs them on every push.
 
 ## Training
 
-_TBD: `make train` inside the app container._
+```bash
+docker compose exec app make train     # trains on DATASET_PATH; gate -> register -> promote; MLflow run
+docker compose exec app make export-evidence && docker compose cp app:/evidence/. ./evidence/runtime/
+```
+
+In replay, retraining is automatic on drift and uses the currently visible data (see DECISIONS.md §4).
 
 ## Architecture
 
-See [PLAN.md](PLAN.md) §2 for the planned architecture. This section will describe the
-implemented system once built.
+```
+            instructor API (replay only)                     Slack #nvda-alerts
+                 ▲ GET /v1/session, /v1/bars                       ▲
+                 │ POST /v1/predictions, /v1/agent-events          │
+┌────────────────┼──────────────── docker compose ────────────────┼──────────────┐
+│  app (:8000)   │                                                 │              │
+│  ├─ agent loop: poll → FETCH → VALIDATE → DRIFT_CHECK → PREDICT/ABSTAIN → SUBMIT│
+│  │   └─ retrain thread: TRAIN → QUALITY_CHECK → PROMOTE/REJECT   alertmanager   │
+│  ├─ SQLite store (decisions, receipts, evidence outbox)          ▲ (:9093)      │
+│  ├─ file registry (nvda-vN + production.json)                    │              │
+│  └─ FastAPI: /health /ready /prediction/latest /metrics /agent/status          │
+│        │ /metrics                                                │              │
+│        ▼                                                         │              │
+│  prometheus (:9090) ── alert rules ──────────────────────────────┘              │
+│        ▼                                                                         │
+│  grafana (:3000, provisioned "NVDA Market Intelligence — Operations")            │
+│  mlflow UI (:5000) ◄── sqlite:////mlruns/mlflow.db + artifacts (shared volume)   │
+│  mock-market (:9000, profile "mock", development only)                           │
+└──────────────────────────────────────────────────────────────────────────────────┘
+ volumes: evidence (jsonl traces, raw snapshots, state DB) · models · mlruns · prometheus · grafana
+ data: ./data (DVC; remote = Azure Blob nvda22i0928/dvc)
+```
+
+## Endpoints and agent states
+
+| Endpoint | Response |
+|---|---|
+| `GET /health` | `{"status":"ok","roll_no":...}` |
+| `GET /ready` | 200 `{"ready":true,"model_version":...}` or 503 |
+| `GET /prediction/latest` | last attempted envelope, or 404 |
+| `GET /metrics` | Prometheus exposition (required metrics + extras) |
+| `GET /agent/status` | `roll_no, last_event_id, state, last_action, model_version, drift_detected, last_receipt_id` (+ `mode`, `retraining`, `evidence_outbox_pending`) |
+
+**States:**
+- `STARTING`: booting.
+- `OFFLINE_READY` / `OFFLINE_NO_MODEL`: offline mode.
+- `WAITING`: replay warm-up.
+- `PROCESSING`: handling an OPEN event.
+- `SUBMITTED`: the current event has an accepted receipt.
+- `CLOSED`, `FINISHED`: the matching server phases.
+- `ERROR_CONFIG`: 401/403 or session mismatch.
+- `ERROR_POLL`: transient poll failure.
+
+**Actions** (`last_action`): FETCH, VALIDATE, DRIFT_CHECK, RETRAIN_REQUESTED, TRAIN, QUALITY_CHECK,
+PROMOTE, REJECT, PREDICT, SUBMIT, ABSTAIN, ERROR.
 
 ## Limitations
 
-- This is a simulated research service, not investment advice. No real trading.
-- Next-day direction of a single stock is close to random; probabilities are deliberately
-  conservative (shrunk toward the historical base rate). No guarantee of returns.
-- _More to be added as the system is built (data availability, drift sensitivity, etc.)._
+- This is a simulated research service, not investment advice. No real trading, and no guarantee of
+  returns.
+- Next-day direction of a single stock is close to random. The model's edge over the 60-day base rate
+  is small (about 1–2% lower Brier on hold-outs). Probabilities are deliberately shrunk toward the base
+  rate, so most forecasts sit near 50–60%.
+- **Data availability:** only NVDA OHLCV is available; there are no news, fundamentals or other assets.
+  If the `as_of` bar is malformed, the service abstains rather than guessing.
+- **Drift sensitivity:** the KS tests need about 10–15 shifted sessions in a 20-session window to fire
+  at α = 1e-4, so short-lived anomalies may not trigger retraining. Volume z-scores adapt within about
+  20 sessions.
+- Retraining after drift has little post-shift data at first. The quality gate may reject such
+  candidates, and the incumbent keeps serving.
+- The development data ends on 2018-02-07 (S&P 500 5-year file). Replay behaviour beyond it depends on
+  the instructor's adjustment basis.
 
 ## Repository map
 
 | Path | Purpose |
 |---|---|
-| [PLAN.md](PLAN.md) | Initial plan and its evolution |
-| [.env.example](.env.example) | All runtime configuration keys (no secrets) |
+| [PLAN.md](PLAN.md) / [DECISIONS.md](DECISIONS.md) | Initial plan and its evolution / alternatives, policy rationale, risks, debugging |
+| [src/nvda/](src/nvda/) | Service: data, features, model, lifecycle, registry, drift, agent, API, metrics |
+| [src/mockmarket/](src/mockmarket/) | My mock of the instructor API (development and tests only) |
+| [tests/](tests/) | pytest suite |
+| [compose.yaml](compose.yaml), [Dockerfile](Dockerfile), [Makefile](Makefile) | Deployment |
+| [monitoring/](monitoring/) | Prometheus rules, Alertmanager → Slack, Grafana provisioning and dashboard |
+| [.github/workflows/ci.yml](.github/workflows/ci.yml) | Tests + DVC pull, then build and publish to GHCR |
+| [dvc.yaml](dvc.yaml), [dvc.lock](dvc.lock), [.dvc/](.dvc/) | Data pipeline and versions |
+| [k8s/](k8s/) | Kubernetes bonus manifests |
+| [evidence/](evidence/) | Model and data manifests, MLflow run export, registry manifests, traces |
 | [prompts.jsonl](prompts.jsonl) | AI interaction log |
-| _more as they are added_ | |
+| [submission.json](submission.json) / [challenge.md](challenge.md) | Submission metadata / individual exercise |
 
 ---
 
