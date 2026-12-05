@@ -447,6 +447,7 @@ passed and `nvda-v1` was promoted.
   appeared in `#nvda-alerts`. Restarting the app sent the **resolved** message (`send_resolved: true`).
 
 **Verification**
+- Screenshot of `#nvda-alerts` with both messages: [evidence/alerting/slack_nvda_alerts.png](evidence/alerting/slack_nvda_alerts.png).
 - Alertmanager counters: `alertmanager_notifications_total{integration="slack"} 2` (firing and
   resolved), all `..._failed_total{integration="slack"}` = 0
   ([evidence/alerting/slack_delivery.txt](evidence/alerting/slack_delivery.txt)).
