@@ -87,7 +87,7 @@ not a trading system.
 
 | Area | Chosen | Alternatives / notes |
 |---|---|---|
-| DVC remote | Azure Blob (`nvda22i0928/dvc`, anonymous blob read) | DagsHub (registration closed), GitHub orphan branch (used temporarily, then removed) |
+| DVC remote | Azure Blob (`nvda22i0928/dvc`): HTTP remote for anonymous reads, `azure://` remote with key (local only) for pushes | DagsHub (registration closed), GitHub orphan branch (used temporarily, then removed) |
 | MLflow backend | SQLite + file artifacts on a volume; UI from the official image | File store, which MLflow 3 rejects; logging silently failed until this was found |
 | App image | `python:3.11-slim` + `mlflow-skinny` | Full `mlflow` was too heavy for the ~60 KB/s lab network |
 | Agent | Deterministic policy + tool calls | LLM agent (not needed; no paid keys allowed) |
@@ -116,5 +116,8 @@ not a trading system.
    α = 1e-4 (calibrated) and lengthened the test instead.
 4. **Leakage via a model trained past replay `as_of`.** Found while designing the mock (a replay starting
    in 2017 against a model trained through 2018). Added warm-up realignment and a hard guard.
+6. **DVC anonymous Azure read failed in CI.** `allow_anonymous_login` still went through
+   `DefaultAzureCredential` and errored. Switched the read remote to DVC HTTP over the public blob URL,
+   and verified with a fresh clone.
 5. **Azure region policy.** `centralindia` was refused. Read the policy assignment's
    `listOfAllowedLocations` and used `eastasia`.

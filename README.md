@@ -240,8 +240,8 @@ passed and `nvda-v1` was promoted.
   (eastasia, indiasouthcentral, malaysiawest, koreacentral, austriaeast), so I created storage account
   **`nvda22i0928` in `eastasia`** (Standard_LRS, StorageV2, TLS 1.2, HTTPS only, blob public access allowed).
 - `az storage container create -n dvc --public-access blob`: anonymous read for blobs only (no listing).
-- [.dvc/config](.dvc/config): default remote `azure` = `azure://dvc`, `account_name = nvda22i0928`,
-  `allow_anonymous_login = true`. The push credential (connection string) is only in the gitignored
+- [.dvc/config](.dvc/config): default remote `azure-public` = `https://nvda22i0928.blob.core.windows.net/dvc`
+  (DVC HTTP remote over the container's public blob URL, read-only and anonymous). The push credential (connection string) is only in the gitignored
   `.dvc/config.local` as remote `azure-push`. It was written there directly from `az` and never printed.
 - `dvc push -r azure-push` uploaded both objects (raw CSV and NVDA v1). The temporary GitHub branch
   remote was then removed.
@@ -249,7 +249,12 @@ passed and `nvda-v1` was promoted.
 **Verification**
 - Anonymous `curl` (no credentials): v1 snapshot → HTTP 200, 50,282 bytes; raw CSV → HTTP 200,
   29,580,549 bytes. Both equal the sizes in `dvc.lock` / `.dvc`.
+- **Bug found by CI:** the first design used DVC's Azure remote with `allow_anonymous_login = true`. On a
+  clean runner it tried `DefaultAzureCredential` and failed instead of falling back to anonymous access.
+  **Fix:** the read remote became a DVC HTTP remote on the same public container (writes still use
+  `azure-push`). Verified with a fresh `git clone` and no `config.local`: `dvc pull data/nvda.csv`
+  fetched v2 (1,259 rows).
 - CI job `test` runs `dvc pull data/nvda.csv` on a clean GitHub runner with no secrets.
 
-**How to retrieve the data:** `pip install "dvc[azure]" && dvc pull`. For any revision:
+**How to retrieve the data:** `pip install dvc && dvc pull`. For any revision:
 `git checkout <rev> && dvc pull`.

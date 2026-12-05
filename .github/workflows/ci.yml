@@ -27,7 +27,7 @@ jobs:
         run: make test
       - name: Reproduce data from the DVC remote (anonymous read)
         run: |
-          pip install "dvc[azure]"
+          pip install dvc
           dvc pull data/nvda.csv
           dvc status
           head -2 data/nvda.csv && wc -l data/nvda.csv

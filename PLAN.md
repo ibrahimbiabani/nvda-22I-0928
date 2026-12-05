@@ -131,8 +131,9 @@ _(Changes appended here with timestamp and reason.)_
   - storage account `nvda22i0928` in `eastasia` (the subscription policy only allows eastasia,
     indiasouthcentral, malaysiawest, koreacentral and austriaeast; centralindia was refused);
   - container `dvc` with anonymous *blob* read.
-- **DVC remotes:** `azure` is the default, with `allow_anonymous_login = true`, so graders and CI pull
-  with no credentials. `azure-push` uses the account connection string, stored only in the gitignored
+- **DVC remotes:** `azure-public` is the default, an HTTP remote on the public blob URL, so graders and
+  CI pull with no credentials. (The Azure remote's `allow_anonymous_login` did not fall back to anonymous
+  access on a clean runner; see the README Step 6 bug note.) `azure-push` uses the account connection string, stored only in the gitignored
   `.dvc/config.local`.
 - The `dvc-storage` branch and its remote were deleted after both objects were verified on Azure
   (anonymous HTTPS GET returned 200 with sizes equal to `dvc.lock`).

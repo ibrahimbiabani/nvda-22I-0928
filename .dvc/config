@@ -1,7 +1,5 @@
 [core]
     autostage = true
-    remote = azure
-['remote "azure"']
-    url = azure://dvc
-    account_name = nvda22i0928
-    allow_anonymous_login = true
+    remote = azure-public
+['remote "azure-public"']
+    url = https://nvda22i0928.blob.core.windows.net/dvc

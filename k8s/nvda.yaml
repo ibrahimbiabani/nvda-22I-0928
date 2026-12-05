@@ -1,0 +1,106 @@
+# Kubernetes bonus (tested on the Docker Desktop single-node cluster).
+#   kubectl apply -f k8s/namespace.yaml
+#   kubectl -n nvda create configmap nvda-data --from-file=nvda.csv=data/nvda.csv
+#   kubectl apply -f k8s/nvda.yaml
+#   kubectl -n nvda scale deployment/nvda-api --replicas=3
+#
+# nvda-api runs in OFFLINE mode (never contacts the instructor API), so replicas are
+# safe to scale horizontally. The replay listener must remain a single replica
+# (Recreate strategy) because each copy would otherwise submit predictions.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nvda-config
+  namespace: nvda
+data:
+  ROLL_NO: "22I-0928"
+  DATA_MODE: "offline"
+  DATASET_PATH: "/data/nvda.csv"
+  EVIDENCE_PATH: "/evidence"
+  MODELS_PATH: "/models"
+  MLFLOW_TRACKING_URI: "sqlite:////mlruns/mlflow.db"
+  POLL_SECONDS: "5"
+  BARS_LIMIT: "750"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nvda-api
+  namespace: nvda
+  labels: {app: nvda-api}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: nvda-api}
+  template:
+    metadata:
+      labels: {app: nvda-api}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/ibrahimbiabani/nvda-22i-0928:local
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: {name: nvda-config}
+          ports:
+            - containerPort: 8000
+          readinessProbe:          # 503 until a model is trained/loaded
+            httpGet: {path: /ready, port: 8000}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: evidence, mountPath: /evidence}
+            - {name: models, mountPath: /models}
+            - {name: mlruns, mountPath: /mlruns}
+      volumes:
+        - name: data
+          configMap: {name: nvda-data}
+        - name: evidence
+          emptyDir: {}
+        - name: models
+          emptyDir: {}
+        - name: mlruns
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nvda-api
+  namespace: nvda
+spec:
+  type: NodePort
+  selector: {app: nvda-api}
+  ports:
+    - port: 8000
+      targetPort: 8000
+      nodePort: 30800
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: nvda-api
+  namespace: nvda
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: nvda-api
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}
