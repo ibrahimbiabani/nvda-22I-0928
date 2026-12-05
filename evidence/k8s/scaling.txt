@@ -1,0 +1,39 @@
+# Kubernetes bonus evidence (2026-12-05T06:37:11Z), cluster: docker-desktop
+## before scaling
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/nvda-api   2/2     2            2           23s
+
+NAME                            READY   STATUS    RESTARTS   AGE
+pod/nvda-api-757cbf4644-47bfx   1/1     Running   0          23s
+pod/nvda-api-757cbf4644-psvwb   1/1     Running   0          23s
+
+NAME               TYPE       CLUSTER-IP       EXTERNAL-IP   PORT(S)          AGE
+service/nvda-api   NodePort   10.102.193.151   <none>        8000:30800/TCP   23s
+
+NAME                                           REFERENCE             TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/nvda-api   Deployment/nvda-api   cpu: <unknown>/70%   2         5         0          23s
+## probes
+readiness=/ready liveness=/health
+## scale 2 -> 4
+deployment.apps/nvda-api scaled
+Waiting for deployment "nvda-api" rollout to finish: 2 of 4 updated replicas are available...
+Waiting for deployment "nvda-api" rollout to finish: 3 of 4 updated replicas are available...
+deployment "nvda-api" successfully rolled out
+NAME                        READY   STATUS    RESTARTS   AGE   IP          NODE             NOMINATED NODE   READINESS GATES
+nvda-api-757cbf4644-47bfx   1/1     Running   0          35s   10.1.0.69   docker-desktop   <none>           <none>
+nvda-api-757cbf4644-7zdtw   1/1     Running   0          12s   10.1.0.71   docker-desktop   <none>           <none>
+nvda-api-757cbf4644-psvwb   1/1     Running   0          35s   10.1.0.68   docker-desktop   <none>           <none>
+nvda-api-757cbf4644-wmqw5   1/1     Running   0          12s   10.1.0.70   docker-desktop   <none>           <none>
+## service via NodePort 30800 (load-balanced across pods)
+{"ready":true,"model_version":"nvda-v1"}
+{"ready":true,"model_version":"nvda-v1"}
+{"ready":true,"model_version":"nvda-v1"}
+{"ready":true,"model_version":"nvda-v1"}
+{"ready":true,"model_version":"nvda-v1"}
+{"ready":true,"model_version":"nvda-v1"}
+## HPA
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  <unknown> / 70%
+Min replicas:                                          2
+Max replicas:                                          5
+Deployment pods:                                       0 current / 0 desired

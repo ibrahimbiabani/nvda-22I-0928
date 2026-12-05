@@ -99,13 +99,19 @@ class Agent:
     def ensure_model(self, bars_clean: pd.DataFrame | None = None, data_sha: str | None = None) -> None:
         if self.load_model():
             return
-        df = bars_clean if bars_clean is not None and len(bars_clean) else self.history
+        from_dataset = bars_clean is None or not len(bars_clean)
+        df = self.history if from_dataset else bars_clean
         if df is None or df.empty:
             log.warning("no model and no data to train on")
             return
+        data_version = "warmup-snapshot"
+        if from_dataset:
+            from .train import dvc_data_version
+            data_version = dvc_data_version(Path(self.s.dataset_path)) or f"file:{Path(self.s.dataset_path).name}"
+            data_sha = data_sha or snapshot_sha256(load_csv_records(self.s.dataset_path))
         res = train_and_maybe_promote(
-            df, self.registry, trigger={"type": "bootstrap_no_model"}, data_sha256=data_sha,
-            data_version="bootstrap", mlflow_uri=self.s.mlflow_tracking_uri,
+            df, self.registry, trigger={"type": "bootstrap_no_model", "dataset": str(self.s.dataset_path)},
+            data_sha256=data_sha, data_version=data_version, mlflow_uri=self.s.mlflow_tracking_uri,
             emit=lambda a, o, d: self.tracer.event(None, a, o, d, model_version=None))
         M.RETRAINS.labels(outcome=res["outcome"]).inc()
         self.load_model()

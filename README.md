@@ -349,3 +349,47 @@ passed and `nvda-v1` was promoted.
 
 **How to retrieve the data:** `pip install dvc && dvc pull`. For any revision:
 `git checkout <rev> && dvc pull`.
+
+### Step 7: Docker Compose deployment, CI/CD to GHCR, Kubernetes bonus
+
+**What**
+- [compose.yaml](compose.yaml) runs app (8000), MLflow UI (5000), Prometheus (9090), Alertmanager (9093) and
+  Grafana (3000), plus an optional `mock-market` profile. It uses named volumes (`evidence`, `models`,
+  `mlruns`, `prometheus`, `alertmanager`, `grafana`) and environment-only configuration (`.env`).
+- **Slack secret:** the Alertmanager config uses `api_url_file`, and the webhook is written from
+  `$SLACK_WEBHOOK_URL` into a tmpfs file at container start. It is never in Git or the config file.
+- [.github/workflows/ci.yml](.github/workflows/ci.yml):
+  - **`test` job:** `make test`, then an anonymous `dvc pull` from Azure.
+  - **`image` job:** Buildx, then a push to **GHCR** with `GITHUB_TOKEN` (tags `sha-<short>`, `main`,
+    `latest`, semver on `v*` tags), then a smoke test of the published image.
+- **Slow lab network (~60–110 KB/s):** a `BASE_IMAGE` build argument lets the local build start from the
+  already-cached `ghcr.io/mlflow/mlflow:v3.18.0` (Python 3.11). CI and graders use the default
+  `python:3.11-slim`.
+- [k8s/](k8s/) (bonus, Docker Desktop cluster): Deployment `nvda-api` in offline mode with readiness
+  (`/ready`) and liveness (`/health`) probes, a ConfigMap for config and data, a NodePort Service
+  (30800) and an HPA (2–5 replicas at 70% CPU). The replay listener is deliberately kept to one
+  replica, since multiple listeners would submit duplicates.
+
+**Bugs found and fixed**
+- **CI:** anonymous Azure DVC read failed (see Step 6). Fixed with the HTTP read remote, and CI went
+  green.
+- **Compose:** the app and the MLflow UI migrated the same SQLite DB at the same time ("duplicate column
+  name"), so the bootstrap run was not logged. **Fix:** an MLflow healthcheck, the app
+  `depends_on: mlflow: service_healthy (required: false)`, and MLflow logging retried with backoff.
+  Verified that the run `nvda-v1` is visible in the MLflow UI with `stage=production`.
+- The bootstrap run was recorded with data version `bootstrap`. It now records the DVC md5 from
+  `dvc.lock` and the dataset hash.
+
+**Verification**
+- **CI** run on `d821f20`: test ✅, image ✅, published `ghcr.io/ibrahimbiabani/nvda-22i-0928:{main,latest,sha-d821f20}`.
+  An anonymous GHCR manifest fetch returned HTTP 200, so the image is public.
+- **Compose:**
+  - all 5 services up, app and MLflow `healthy`;
+  - `/health`, `/ready` (200, `nvda-v1`), `/agent/status` (`OFFLINE_READY`), `/prediction/latest`
+    (404 before the first attempt) and `/metrics` (all required names) all correct;
+  - Prometheus targets `nvda-app` up with 6 alert rules loaded;
+  - Grafana auto-provisioned the "NVDA Market Intelligence — Operations" dashboard (14 panels);
+  - `docker compose exec app make test` gave **43 passed** inside the deployment.
+- **Kubernetes:** 2 pods passed readiness, were scaled to 4, all Running, and the NodePort answered
+  ([evidence/k8s/scaling.txt](evidence/k8s/scaling.txt)). The HPA reports CPU `<unknown>` because
+  Docker Desktop has no metrics-server, so scaling was demonstrated manually with `kubectl scale`.

@@ -33,7 +33,20 @@ def _noop(action: str, outcome: str, details: dict) -> None:
 # MLflow (best effort: tracking problems must not stop the service)
 # --------------------------------------------------------------------------- #
 def log_mlflow(uri: str, run_name: str, params: dict, metrics_: dict, tags: dict,
-               artifacts: dict[str, bytes | str]) -> tuple[str | None, str | None]:
+               artifacts: dict[str, bytes | str], attempts: int = 4) -> tuple[str | None, str | None]:
+    """Retry with backoff: the MLflow UI server may be migrating the same SQLite DB
+    at start-up (observed: 'duplicate column name' during concurrent migration)."""
+    err = None
+    for i in range(attempts):
+        run_id, err = _log_mlflow_once(uri, run_name, params, metrics_, tags, artifacts)
+        if run_id:
+            return run_id, None
+        time.sleep(2 ** i)
+    return None, err
+
+
+def _log_mlflow_once(uri: str, run_name: str, params: dict, metrics_: dict, tags: dict,
+                     artifacts: dict[str, bytes | str]) -> tuple[str | None, str | None]:
     try:
         import mlflow
 

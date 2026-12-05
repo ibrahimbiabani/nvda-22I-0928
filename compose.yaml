@@ -16,9 +16,16 @@ x-app-env: &app-env
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.11-slim}
     image: ghcr.io/ibrahimbiabani/nvda-22i-0928:local
     environment: *app-env
+    depends_on:
+      mlflow:
+        condition: service_healthy
+        required: false   # app must still start if the optional UI is unavailable
     ports:
       - "8000:8000"
     volumes:
@@ -39,6 +46,11 @@ services:
       - "5000:5000"
     volumes:
       - mlruns:/mlruns
+    healthcheck:   # the UI server owns the initial schema migration; the app starts after it
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
     restart: unless-stopped
     networks: [nvda]
 
