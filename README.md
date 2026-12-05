@@ -32,9 +32,10 @@ HTTPS.
 - **Opening the link in a browser** shows a dashboard: the latest prediction, the agent status and the
   endpoints. It also opens a **"Connect to your market API" pop-up**.
 - **Connecting the instructor's server:**
-  1. Enter the market API base URL (without `/v1`), the bearer token, the session ID and the
-     **access code**. The student provides the code privately; it is never in Git.
-  2. The service verifies the session with an authenticated `GET /v1/session`.
+  1. Enter **only the market API base URL** (without `/v1`). Everything else is optional, under
+     "Advanced": a bearer token (sent only if given, for a server that requires one) and a session ID
+     (if empty, it is read from the server).
+  2. The service calls `GET /v1/session` and takes the session ID from the answer.
   3. It then switches itself from offline to **replay** mode, with no restart and no shell access, and
      runs exactly as if it had booted in replay mode: warm-up, polling, validation, drift checks, one
      prediction or justified abstention per event, receipts and evidence.
@@ -50,10 +51,13 @@ HTTPS.
 | Agent status | https://nvda-22i-0928.eastasia.azurecontainer.io/agent/status |
 | Prometheus metrics | https://nvda-22i-0928.eastasia.azurecontainer.io/metrics |
 | Interactive API docs | https://nvda-22i-0928.eastasia.azurecontainer.io/docs |
-| Connect via API instead of the pop-up | `POST /connect` with JSON `{market_api_url, market_api_token, session_id, access_code}` |
+| Connect via API instead of the pop-up | `POST /connect` with JSON `{"market_api_url": "..."}` (`market_api_token`, `session_id` optional) |
 
 - **Safety of the public connect form** ([src/nvda/connect.py](src/nvda/connect.py)):
-  - an access code is required, compared in constant time, with a lock-out after 10 failures;
+  - no access code on the demo (`CONNECT_OPEN=1`), so the instructor needs only his URL. To stop a
+    stranger from holding the service, a later successful connect **replaces** the current one: the
+    old listener finishes its iteration and retires (`test_url_only_connect_discovers_session_and_can_be_replaced`).
+    Setting `CONNECT_ACCESS_CODE` turns the code requirement back on;
   - the URL must be http(s), without `/v1`, and must not resolve to private, loopback or link-local
     addresses (this blocks probing of the cloud metadata endpoint);
   - the token is never logged or traced; it is saved only in a 0600 file inside the container so a
