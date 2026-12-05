@@ -68,7 +68,9 @@ def main() -> int:
     }
     if args.manifest:
         Path(args.manifest).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.manifest).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        # newline="\n": keep LF on Windows so the dvc.lock hash matches a fresh checkout
+        with open(args.manifest, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(manifest, indent=2) + "\n")
     print(json.dumps({k: manifest[k] for k in ("n_rows", "first_date", "last_date", "output_sha256")}))
     return 0
 

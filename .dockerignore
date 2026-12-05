@@ -1,0 +1,15 @@
+.git
+.github
+.dvc/cache
+.dvc/tmp
+.claude
+.env
+data/
+mlruns/
+models/
+runtime/
+evidence/raw/
+**/__pycache__
+.pytest_cache
+.venv
+k8s/
