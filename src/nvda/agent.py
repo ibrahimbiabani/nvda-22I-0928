@@ -73,6 +73,9 @@ class Agent:
         self.history: pd.DataFrame | None = None
         self.evidence_deadline: float | None = None
         self._connect_lock = threading.Lock()
+        self._poll_lock = threading.Lock()  # one poll iteration at a time; a reconnect waits for it
+        self._gen = 0                       # listener generation: a newer connect retires older listeners
+        self._evidence_started = False
 
     # ------------------------------------------------------------------ model
     @property
@@ -164,42 +167,60 @@ class Agent:
                 "evidence_outbox_pending": self.store.outbox_pending_count()}
 
     # ------------------------------------------------------------------ loops
-    def connect_replay(self, market_api_url: str, market_api_token: str, session_id: str) -> dict:
-        """Switch a running offline service to replay mode against an instructor API.
+    def connect_replay(self, market_api_url: str, market_api_token: str = "", session_id: str = "") -> dict:
+        """Switch the running service to replay mode against an instructor API.
 
         Connection configuration only (allowed after freeze): thresholds and policy are untouched.
-        The URL is validated (scheme, no /v1, no private/link-local hosts unless explicitly allowed),
-        the session is verified with an authenticated GET /v1/session, then the normal listener and
-        evidence loops start exactly as if the service had booted in replay mode.
+        Only the base URL is required. The URL is validated (scheme, no /v1, no private/link-local
+        hosts unless explicitly allowed); ``GET /v1/session`` is called with the bearer token if one
+        was given, and the session ID is taken from the server's answer (a supplied ID must match).
+        A later successful connect replaces the current one, so nobody can hold the slot: the old
+        listener finishes its current iteration and retires; the normal listener then starts
+        exactly as if the service had booted in replay mode.
         """
         with self._connect_lock:
-            if self.s.replay:
-                raise ConnectError("already connected in replay mode (session %s)" % self.s.session_id)
             url, token, sid = validate_connection(market_api_url, market_api_token, session_id)
             client = MarketClient(url, token)
             status, body, _ = client.session()
             if status in (401, 403):
-                raise ConnectError(f"instructor API rejected the credentials (HTTP {status})")
+                raise ConnectError(f"instructor API rejected the credentials (HTTP {status})" if token else
+                                   f"this market API requires a bearer token (HTTP {status}): enter it under Advanced")
             if status != 200 or not isinstance(body, dict):
                 raise ConnectError(f"GET /v1/session failed (HTTP {status})")
-            if body.get("session_id") != sid:
-                raise ConnectError(f"session mismatch: server reports {body.get('session_id')!r}")
-            self.s = dataclasses.replace(self.s, data_mode="replay", market_api_url=url,
-                                         market_api_token=token, session_id=sid)
-            self.client = client
-            self.tracer.session_id = sid
-            self.tracer.central = self.store.enqueue_evidence
-            self.last_payload = None  # the offline forecast is not a replay prediction
+            server_sid = body.get("session_id")
+            if not isinstance(server_sid, str) or not server_sid.strip() or len(server_sid) > 128:
+                raise ConnectError("GET /v1/session did not report a session_id")
+            if sid and server_sid != sid:
+                raise ConnectError(f"session mismatch: server reports {server_sid!r}")
+            sid = server_sid
+            res = {"mode": "replay", "session_id": sid, "phase": body.get("phase"), "event_id": body.get("event_id")}
+            if self.s.replay and (url, token, sid) == (self.s.market_api_url, self.s.market_api_token, self.s.session_id):
+                return {**res, "note": "already connected"}  # idempotent: no second listener
+            replaced = self.s.session_id if self.s.replay else None
+            with self._poll_lock:  # never swap the connection in the middle of a poll iteration
+                self._gen += 1
+                gen = self._gen
+                self.s = dataclasses.replace(self.s, data_mode="replay", market_api_url=url,
+                                             market_api_token=token, session_id=sid)
+                self.client = client
+                self.tracer.session_id = sid
+                self.tracer.central = self.store.enqueue_evidence
+                self.last_payload = None  # the offline forecast is not a replay prediction
+                self.evidence_deadline = None
             self.tracer.event(None, "FETCH", "CONNECTED", {"market_api_url": url, "phase": body.get("phase"),
-                                                           "source": "web_connect_form"}, self.model_version)
+                                                           "source": "web_connect_form", "replaced_session": replaced},
+                              self.model_version)
             save_connection(self.evidence, url, token, sid)
-            threading.Thread(target=self._listen, name="agent", daemon=True).start()
-            threading.Thread(target=self._evidence_loop, name="evidence", daemon=True).start()
-            return {"mode": "replay", "session_id": sid, "phase": body.get("phase"), "event_id": body.get("event_id")}
+            threading.Thread(target=self._listen, args=(gen,), name="agent", daemon=True).start()
+            if not self._evidence_started:
+                self._evidence_started = True
+                threading.Thread(target=self._evidence_loop, name="evidence", daemon=True).start()
+            return res
 
     def start(self) -> None:
         threading.Thread(target=self._main, name="agent", daemon=True).start()
         if self.s.replay:
+            self._evidence_started = True
             threading.Thread(target=self._evidence_loop, name="evidence", daemon=True).start()
 
     def _main(self) -> None:
@@ -225,12 +246,16 @@ class Agent:
             return
         self._listen()
 
-    def _listen(self) -> None:
+    def _listen(self, gen: int | None = None) -> None:
+        gen = self._gen if gen is None else gen
         self.state = "WAITING"
-        while not self.stop.is_set():
+        while not self.stop.is_set() and gen == self._gen:
             interval = self.s.poll_seconds
             try:
-                interval = self.poll_once() or interval
+                with self._poll_lock:
+                    if gen != self._gen:  # replaced by a newer connect while waiting
+                        break
+                    interval = self.poll_once() or interval
             except Exception as e:  # noqa: BLE001 - never let the listener die
                 log.exception("poll iteration failed")
                 M.POLL_ERRORS.inc()

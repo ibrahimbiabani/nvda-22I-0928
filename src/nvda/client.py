@@ -17,7 +17,9 @@ class MarketClient:
         self.base = base_url.rstrip("/")
         self.timeout = timeout
         self.s = requests.Session()
-        self.s.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        self.s.headers.update({"Accept": "application/json"})
+        if token:  # optional: an open instructor server needs no bearer token
+            self.s.headers["Authorization"] = f"Bearer {token}"
 
     def _req(self, method: str, path: str, **kw) -> tuple[int | None, Any, dict]:
         url = f"{self.base}/v1{path}"

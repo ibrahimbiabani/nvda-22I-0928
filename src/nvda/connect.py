@@ -4,7 +4,10 @@ Only connection configuration can change at runtime: URL, token and session. Dri
 thresholds stay frozen in ``policy.py``.
 
 Safety on a public deployment:
-* the form requires an access code (``CONNECT_ACCESS_CODE``); without it the endpoint is disabled;
+* the form requires an access code (``CONNECT_ACCESS_CODE``) unless the deployment opts into open
+  access (``CONNECT_OPEN=1``, URL-only connect); with neither, the endpoint is disabled;
+* only the base URL is required: the session ID is read from the server's ``GET /v1/session`` and
+  the bearer token is optional (sent only when given);
 * the URL must be http(s), without ``/v1``, and must not resolve to a private, loopback, link-local
   or reserved address unless ``ALLOW_PRIVATE_MARKET_URL=1`` (local Compose with the mock);
 * the token is stored only in a 0600 file on the evidence volume and never logged or traced.
@@ -30,8 +33,8 @@ class ConnectError(ValueError):
 
 def validate_connection(url: str, token: str, session_id: str) -> tuple[str, str, str]:
     url, token, session_id = (url or "").strip().rstrip("/"), (token or "").strip(), (session_id or "").strip()
-    if not url or not token or not session_id:
-        raise ConnectError("market API URL, token and session ID are all required")
+    if not url:
+        raise ConnectError("the market API base URL is required")
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         raise ConnectError("market API URL must start with http:// or https://")
@@ -54,20 +57,27 @@ def validate_connection(url: str, token: str, session_id: str) -> tuple[str, str
 class AccessGuard:
     """Constant-time access-code check with a simple lock-out against guessing."""
 
-    def __init__(self, code: str | None, max_failures: int = 10, lockout_s: int = 600):
+    def __init__(self, code: str | None, max_failures: int = 10, lockout_s: int = 600, open_access: bool = False):
         self.code = (code or "").strip()
+        self.open_access = open_access and not self.code  # a configured code always wins
         self.max_failures, self.lockout_s = max_failures, lockout_s
         self.failures, self.locked_until = 0, 0.0
         self._lock = threading.Lock()
 
     @property
     def enabled(self) -> bool:
+        return bool(self.code) or self.open_access
+
+    @property
+    def code_required(self) -> bool:
         return bool(self.code)
 
     def check(self, supplied: str | None) -> tuple[bool, str]:
         with self._lock:
             if not self.enabled:
                 return False, "connecting is disabled on this deployment (no access code configured)"
+            if self.open_access:
+                return True, "open"
             if time.time() < self.locked_until:
                 return False, "too many failed attempts; try again later"
             if hmac.compare_digest((supplied or "").strip().encode(), self.code.encode()):

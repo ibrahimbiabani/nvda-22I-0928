@@ -276,7 +276,9 @@ def test_web_connect_switches_offline_service_to_replay(world, monkeypatch):
     assert r.status_code == 200 and r.json()["status"] == "CONNECTED"
     assert a.s.replay and a.s.session_id == "s-test" and a.tracer.central is not None
     assert c.get("/info").json()["mode"] == "replay"
-    assert c.post("/connect", json=good).status_code == 400          # already connected
+    gen = a._gen
+    again = c.post("/connect", json=good)                             # same connection again: idempotent
+    assert again.status_code == 200 and a._gen == gen
     mock.advance()
     for _ in range(50):                                               # listener thread submits by itself
         if mock.predictions:
@@ -296,6 +298,50 @@ def test_connect_guards(monkeypatch, tmp_path):
         with pytest.raises(ConnectError):
             validate_connection(bad, "t", "s")
     assert not AccessGuard("").check("anything")[0]                    # disabled without a code
+    assert AccessGuard("", open_access=True).check(None)[0]            # open access: URL-only connect
+    assert not AccessGuard("abc", open_access=True).check("x")[0]       # a configured code always wins
+    assert validate_connection("https://example.com", "", "")[0] == "https://example.com"  # only URL needed
     g = AccessGuard("abc", max_failures=3)
     assert [g.check("x")[0] for _ in range(3)] == [False] * 3
     assert g.check("abc") == (False, "too many failed attempts; try again later")
+
+
+def test_url_only_connect_discovers_session_and_can_be_replaced(world, monkeypatch):
+    """Open-access deployment: the instructor gives only the base URL. The session ID comes from
+    GET /v1/session; a token-protected server gets a clear 'needs a token' answer; a later connect
+    replaces the current one (nobody can hold the slot) and the old listener retires."""
+    from fastapi.testclient import TestClient
+    from nvda.api import create_app
+    from nvda.client import MarketClient
+    import dataclasses
+
+    mock, settings, tmp = world
+    monkeypatch.setenv("ALLOW_PRIVATE_MARKET_URL", "1")
+    a = Agent(dataclasses.replace(settings(), data_mode="offline", market_api_url="", market_api_token="", session_id=""))
+    a._main()
+    c = TestClient(create_app(a, access_code="", open_access=True))
+    info = c.get("/info").json()
+    assert info["connect_enabled"] and not info["access_code_required"]
+    url = settings().market_api_url
+
+    assert "Authorization" not in MarketClient(url, "").s.headers           # no token -> no header
+    r = c.post("/connect", json={"market_api_url": url})                     # URL only, server wants a token
+    assert r.status_code == 400 and "requires a bearer token" in r.json()["message"]
+    assert not a.s.replay
+
+    r = c.post("/connect", json={"market_api_url": url, "market_api_token": TOKEN})   # no session ID given
+    assert r.status_code == 200 and r.json()["session_id"] == "s-test" and a.s.session_id == "s-test"
+    first = a._gen
+    r = c.post("/connect", json={"market_api_url": url + "/", "market_api_token": TOKEN, "session_id": "s-test"})
+    assert r.status_code == 200 and a._gen == first                         # same target: idempotent
+    a.s = dataclasses.replace(a.s, market_api_token="stale")                 # force a 'different' connection
+    r = c.post("/connect", json={"market_api_url": url, "market_api_token": TOKEN})
+    assert r.status_code == 200 and a._gen == first + 1                     # replaced, old listener retires
+    mock.advance()
+    for _ in range(50):
+        if mock.predictions:
+            break
+        time.sleep(0.1)
+    a.stop.set()
+    assert mock.predictions
+    assert TOKEN not in (tmp / "evidence" / "agent_events.jsonl").read_text()

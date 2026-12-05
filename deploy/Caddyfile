@@ -1,0 +1,7 @@
+# HTTPS front door for the Azure demo. The certificate is the one Caddy obtained from Let's Encrypt on
+# the first deployment, reused on redeploys (Let's Encrypt allows 5 duplicate certificates per week).
+# It is mounted from an ACI secret volume at deploy time and never committed.
+nvda-22i-0928.eastasia.azurecontainer.io {
+	tls /certs/tls.crt /certs/tls.key
+	reverse_proxy localhost:8000
+}

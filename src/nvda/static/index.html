@@ -76,16 +76,21 @@
 <div id="backdrop" class="backdrop" role="dialog" aria-modal="true" aria-labelledby="cTitle">
   <form id="connectForm" class="modal" autocomplete="off">
     <h2 id="cTitle">Connect to your market API</h2>
-    <p>Enter your instructor server details. The connection is verified with an authenticated
-       <code>GET /v1/session</code> before replay starts.</p>
+    <p>Enter your market API base URL. The service reads the session from <code>GET /v1/session</code>,
+       then predicts, detects drift and retrains on its own.</p>
     <label for="url">Market API base URL (without /v1)</label>
     <input id="url" name="market_api_url" placeholder="https://your-server.example" required>
-    <label for="token">Bearer token</label>
-    <input id="token" name="market_api_token" type="password" required>
-    <label for="session">Session ID</label>
-    <input id="session" name="session_id" placeholder="e.g. demo-01" required>
-    <label for="code">Access code (provided by the student)</label>
-    <input id="code" name="access_code" type="password" required>
+    <details id="adv">
+      <summary>Advanced (optional)</summary>
+      <label for="token">Bearer token (only if your server requires one)</label>
+      <input id="token" name="market_api_token" type="password">
+      <label for="session">Session ID (read from the server if left empty)</label>
+      <input id="session" name="session_id" placeholder="auto">
+    </details>
+    <div id="codeRow" style="display:none">
+      <label for="code">Access code (provided by the student)</label>
+      <input id="code" name="access_code" type="password">
+    </div>
     <div id="cMsg" class="msg"></div>
     <div class="row">
       <button type="button" class="ghost" id="closeConnect">Close</button>
@@ -113,7 +118,7 @@ async function refresh() {
     $("mode").className = "pill " + (info.mode === "replay" ? "ok" : "warn");
     $("ready").textContent = rd.ok ? "model ready" : "model not ready";
     $("ready").className = "pill " + (rd.ok ? "ok" : "bad");
-    $("openConnect").style.display = info.mode === "replay" ? "none" : "";
+    $("openConnect").textContent = info.mode === "replay" ? "Connect a different server" : "Connect to instructor server";
     dl($("status"), {state: st.state, last_action: st.last_action, last_event_id: st.last_event_id,
        model_version: st.model_version, drift_detected: st.drift_detected, retraining: st.retraining,
        last_receipt_id: st.last_receipt_id, evidence_outbox_pending: st.evidence_outbox_pending});
@@ -125,6 +130,8 @@ async function refresh() {
          model_version: p.model_version, trained_through: p.trained_through, drift_detected: p.drift_detected,
          model_sha256: (p.model_sha256 || "").slice(0, 16) + "…", data_sha256: (p.data_sha256 || "").slice(0, 16) + "…"});
     } else { $("pDir").textContent = "no prediction yet"; $("pDetails").innerHTML = ""; }
+    $("codeRow").style.display = info.access_code_required ? "" : "none";
+    $("code").required = !!info.access_code_required;
     if (!autoOpened && info.mode !== "replay" && info.connect_enabled) { autoOpened = true; openModal(); }
   } catch (e) { $("ready").textContent = "unreachable"; $("ready").className = "pill bad"; }
 }
@@ -141,7 +148,10 @@ $("connectForm").onsubmit = async (ev) => {
       $("cMsg").textContent = `Connected to session ${j.session_id} (phase ${j.phase}). The listener is running.`;
       $("token").value = ""; $("code").value = "";
       setTimeout(closeModal, 1800); refresh();
-    } else { $("cMsg").className = "msg bad"; $("cMsg").textContent = j.message || ("HTTP " + r.status); }
+    } else {
+      $("cMsg").className = "msg bad"; $("cMsg").textContent = j.message || ("HTTP " + r.status);
+      if (/token/i.test(j.message || "")) { $("adv").open = true; $("token").focus(); }
+    }
   } catch (e) { $("cMsg").className = "msg bad"; $("cMsg").textContent = "Request failed: " + e; }
   $("submitBtn").disabled = false;
 };

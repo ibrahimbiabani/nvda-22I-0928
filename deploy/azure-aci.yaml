@@ -1,11 +1,13 @@
 # Public demo of the service on Azure Container Instances. Starts in offline mode; the browser
-# connect form (access code required) can switch it to replay against an instructor API.
+# connect form switches it to replay against an instructor API given only its base URL
+# (CONNECT_OPEN=1: session ID read from GET /v1/session, token optional, a new connect replaces
+# the current one so nobody can hold the slot).
 #   az container create -g rg-nvda --file deploy/azure-aci.yaml
 # The image is the CI-published GHCR image. At start-up the container fetches the DVC-tracked
 # dataset (data/nvda.csv, md5 from dvc.lock) anonymously from the project's Azure Blob DVC remote,
 # trains/gates/promotes a model, and serves the API. Offline mode never contacts the instructor API.
-# The image is public and the DVC remote allows anonymous read. The only secret is the access code
-# for the browser connect form, injected at deploy time as a secure env var (placeholder below).
+# The image is public and the DVC remote allows anonymous read. Secrets (Slack webhook, TLS key) are
+# injected at deploy time: placeholders below, real values never committed.
 apiVersion: 2019-12-01
 location: eastasia
 name: nvda-22i-0928
@@ -22,12 +24,17 @@ properties:
       - protocol: TCP
         port: 443
   containers:
-    # HTTPS front door: Caddy obtains a Let's Encrypt certificate for the FQDN and proxies to the app,
-    # so the token typed into the connect form is encrypted in transit.
+    # HTTPS front door: Caddy serves the FQDN with the Let's Encrypt certificate (reused from the first
+    # issuance, mounted from the secret volume, see deploy/Caddyfile) and proxies to the app, so anything
+    # typed into the connect form is encrypted in transit. HTTP on :80 redirects to HTTPS.
     - name: https
       properties:
         image: caddy:2
-        command: ["caddy", "reverse-proxy", "--from", "nvda-22i-0928.eastasia.azurecontainer.io", "--to", "localhost:8000"]
+        command: ["caddy", "run", "--config", "/certs/Caddyfile", "--adapter", "caddyfile"]
+        volumeMounts:
+          - name: tls
+            mountPath: /certs
+            readOnly: true
         ports:
           - port: 80
           - port: 443
@@ -51,7 +58,7 @@ properties:
           - {name: EVIDENCE_PATH, value: /evidence}
           - {name: MODELS_PATH, value: /models}
           - {name: MLFLOW_TRACKING_URI, value: "sqlite:////mlruns/mlflow.db"}
-          - {name: CONNECT_ACCESS_CODE, secureValue: CONNECT_CODE_PLACEHOLDER}
+          - {name: CONNECT_OPEN, value: "1"}      # URL-only connect for the instructor
           # no Alertmanager here: the app posts drift/retrain/data-quality/submission events to Slack itself
           - {name: SLACK_DIRECT_NOTIFY, value: "1"}
           - {name: SLACK_WEBHOOK_URL, secureValue: SLACK_WEBHOOK_PLACEHOLDER}
@@ -80,3 +87,9 @@ properties:
           initialDelaySeconds: 30
           periodSeconds: 15
           timeoutSeconds: 10
+  volumes:
+    - name: tls
+      secret:                      # base64 values filled in at deploy time
+        Caddyfile: CADDYFILE_B64
+        tls.crt: TLS_CRT_B64
+        tls.key: TLS_KEY_B64

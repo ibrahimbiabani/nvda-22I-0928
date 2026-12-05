@@ -14,13 +14,15 @@ from .connect import AccessGuard, ConnectError
 PAGE = Path(__file__).with_name("static") / "index.html"
 
 
-def create_app(agent: Agent, access_code: str | None = None) -> FastAPI:
+def create_app(agent: Agent, access_code: str | None = None, open_access: bool | None = None) -> FastAPI:
     app = FastAPI(title="NVDA market intelligence", version="1.0")
-    guard = AccessGuard(access_code if access_code is not None else os.environ.get("CONNECT_ACCESS_CODE"))
+    guard = AccessGuard(access_code if access_code is not None else os.environ.get("CONNECT_ACCESS_CODE"),
+                        open_access=open_access if open_access is not None else os.environ.get("CONNECT_OPEN") == "1")
 
     def info() -> dict:
         return {"service": "NVDA market intelligence", "roll_no": agent.s.roll_no, "mode": agent.s.data_mode,
                 "session_id": agent.s.session_id or None, "connect_enabled": guard.enabled,
+                "access_code_required": guard.code_required,
                 "endpoints": ["/health", "/ready", "/prediction/latest", "/metrics", "/agent/status", "/docs",
                               "POST /connect"],
                 "note": "Simulated research service, not investment advice."}
