@@ -65,8 +65,15 @@ HTTPS.
   and promotes a model.
 - **Restarts and state:** the restart policy is `Always`, with liveness and readiness probes. There is
   no persistent volume, so a restart retrains deterministically from the same data.
+- **Slack from the live link:** this single-container deployment has no Prometheus or Alertmanager, so
+  the app posts to `#nvda-alerts` itself ([src/nvda/notify.py](src/nvda/notify.py),
+  `SLACK_DIRECT_NOTIFY=1`). It posts on new drift alerts (with KS statistics), model promoted, candidate
+  rejected, retrain blocked or failed, data-quality failures, submission failures, and replay
+  connected or finished. When the instructor connects his server, drift and retraining therefore show
+  up in Slack automatically. The webhook is an Azure secure env var, never in Git.
 - **Monitoring:** the full monitoring stack (Grafana, Prometheus, Alertmanager to Slack, MLflow UI) runs
-  with `docker compose up` (Quick start). Its evidence is in [evidence/runtime/](evidence/runtime/)
+  with `docker compose up` (Quick start). There, Slack alerts come from Alertmanager rules, and direct
+  notify is off so nothing is sent twice. Its evidence is in [evidence/runtime/](evidence/runtime/)
   and [evidence/alerting/](evidence/alerting/).
 
 ## Quick start
@@ -821,3 +828,29 @@ passed and `nvda-v1` was promoted.
   automatically with receipts.
 - **Live:** over HTTPS, `/info` reports `connect_enabled: true`. A wrong access code returns 403, and
   `http://169.254.169.254` with the correct code returns 400 (blocked).
+
+### Step 14: Slack notifications from the public deployment
+
+**What:** [src/nvda/notify.py](src/nvda/notify.py) posts actionable agent events to Slack when
+`SLACK_DIRECT_NOTIFY=1`. This is enabled only on the Azure deployment, which has no Alertmanager.
+
+**Why (justification)**
+- With the connect pop-up, the instructor can run his replay against the Azure link, so drift and
+  retraining must reach Slack from there too.
+- Messages fire only on *new actionable* alerts (`retrain_requested`), not on every event while drift
+  persists, to avoid flooding the channel.
+- Posting runs in a background thread and is best-effort, so Slack can never delay or block a
+  prediction.
+
+**Challenges**
+- **Avoiding double alerts.** The Compose stack already alerts through Alertmanager, so direct notify is
+  opt-in and left off there.
+- **Certificate budget.** Every redeploy re-issues the HTTPS certificate (Let's Encrypt allows 5
+  identical certificates per week), so redeploys were batched. This was the 4th.
+
+**Verification**
+- **Test** `test_direct_slack_notifier_messages_and_gating`: off by default; drift, promote, reject and
+  data-quality events produce messages; cooldown-suppressed drift, routine checks and accepted
+  submissions don't.
+- **Live:** the Azure app booted, trained and promoted `nvda-v1`, which posted "Model promoted" to
+  `#nvda-alerts` from Azure. The app logs show no Slack errors, and both containers have 0 restarts.
