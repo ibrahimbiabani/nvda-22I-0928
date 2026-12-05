@@ -16,10 +16,25 @@ properties:
   ipAddress:
     type: Public
     dnsNameLabel: nvda-22i-0928
-    ports:
+    ports:                 # only the HTTPS front door is public; the app's :8000 stays inside the group
       - protocol: TCP
-        port: 8000
+        port: 80
+      - protocol: TCP
+        port: 443
   containers:
+    # HTTPS front door: Caddy obtains a Let's Encrypt certificate for the FQDN and proxies to the app,
+    # so the token typed into the connect form is encrypted in transit.
+    - name: https
+      properties:
+        image: caddy:2
+        command: ["caddy", "reverse-proxy", "--from", "nvda-22i-0928.eastasia.azurecontainer.io", "--to", "localhost:8000"]
+        ports:
+          - port: 80
+          - port: 443
+        resources:
+          requests:
+            cpu: 0.5
+            memoryInGB: 0.5
     - name: app
       properties:
         image: ghcr.io/ibrahimbiabani/nvda-22i-0928:IMAGE_TAG
@@ -47,11 +62,16 @@ properties:
             assert hashlib.md5(b).hexdigest()=='42b763422347afac23e5491c4f9b03a7', 'dataset md5 mismatch';
             open('/data/nvda.csv','wb').write(b); print('dataset ok', len(b))" &&
             exec python -m nvda.main
+        # exec probes: ACI's httpGet probe mis-reported healthy 200 responses as failures and
+        # restarted the app, so the probes run the same check as the Docker HEALTHCHECK instead.
         livenessProbe:
-          httpGet: {path: /health, port: 8000}
-          initialDelaySeconds: 60
+          exec:
+            command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+          initialDelaySeconds: 120
           periodSeconds: 30
+          failureThreshold: 5
         readinessProbe:
-          httpGet: {path: /ready, port: 8000}
+          exec:
+            command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
           initialDelaySeconds: 30
           periodSeconds: 15

@@ -23,27 +23,48 @@ Assignment spec: [hammadmajeed/mlops_fall_26_open_lab](https://github.com/hammad
 
 ## Live demo (public URL)
 
-The service runs publicly on Azure Container Instances for instructor review (planned for one week
-from 2026-12-05). It runs in **offline mode**, so it never contacts the instructor API, and serves the
-latest inference on the development data:
+**https://nvda-22i-0928.eastasia.azurecontainer.io/**
+
+The service runs publicly on Azure Container Instances for instructor review, planned for one week
+from 2026-12-05. It is served over HTTPS with a Let's Encrypt certificate; plain HTTP redirects to
+HTTPS.
+
+- **Opening the link in a browser** shows a dashboard: the latest prediction, the agent status and the
+  endpoints. It also opens a **"Connect to your market API" pop-up**.
+- **Connecting the instructor's server:**
+  1. Enter the market API base URL (without `/v1`), the bearer token, the session ID and the
+     **access code**. The student provides the code privately; it is never in Git.
+  2. The service verifies the session with an authenticated `GET /v1/session`.
+  3. It then switches itself from offline to **replay** mode, with no restart and no shell access, and
+     runs exactly as if it had booted in replay mode: warm-up, polling, validation, drift checks, one
+     prediction or justified abstention per event, receipts and evidence.
+- **What can change:** only connection settings. Thresholds and the quality gate stay frozen in code.
+- **Until someone connects**, it runs in offline mode and shows an inference on the latest
+  development bar. It never contacts any market API.
 
 | What | URL |
 |---|---|
-| Service index | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/ |
-| Latest inference (prediction envelope) | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/prediction/latest |
-| Health / readiness | [/health](http://nvda-22i-0928.eastasia.azurecontainer.io:8000/health), [/ready](http://nvda-22i-0928.eastasia.azurecontainer.io:8000/ready) |
-| Agent status | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/agent/status |
-| Prometheus metrics | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/metrics |
-| Interactive API docs | http://nvda-22i-0928.eastasia.azurecontainer.io:8000/docs |
+| Dashboard and connect pop-up (browser) | https://nvda-22i-0928.eastasia.azurecontainer.io/ |
+| Latest prediction envelope | https://nvda-22i-0928.eastasia.azurecontainer.io/prediction/latest |
+| Health / readiness | [/health](https://nvda-22i-0928.eastasia.azurecontainer.io/health), [/ready](https://nvda-22i-0928.eastasia.azurecontainer.io/ready) |
+| Agent status | https://nvda-22i-0928.eastasia.azurecontainer.io/agent/status |
+| Prometheus metrics | https://nvda-22i-0928.eastasia.azurecontainer.io/metrics |
+| Interactive API docs | https://nvda-22i-0928.eastasia.azurecontainer.io/docs |
+| Connect via API instead of the pop-up | `POST /connect` with JSON `{market_api_url, market_api_token, session_id, access_code}` |
 
-- **How it starts:** the container runs the CI-published image (`ghcr.io/ibrahimbiabani/nvda-22i-0928:sha-fb81c9f`).
-  At start-up it downloads the DVC-tracked dataset anonymously from the Azure DVC remote and checks it
-  against the md5 in `dvc.lock`. It then trains, gates and promotes a model, and serves the API.
-  The spec is in [deploy/azure-aci.yaml](deploy/azure-aci.yaml), and a captured response set is in
-  [evidence/deploy/public_endpoints.txt](evidence/deploy/public_endpoints.txt).
-- **Restarts and state:** the restart policy is `Always`, with liveness (`/health`) and readiness
-  (`/ready`) probes. There is no persistent volume, so after a restart the container retrains
-  deterministically from the same DVC data.
+- **Safety of the public connect form** ([src/nvda/connect.py](src/nvda/connect.py)):
+  - an access code is required, compared in constant time, with a lock-out after 10 failures;
+  - the URL must be http(s), without `/v1`, and must not resolve to private, loopback or link-local
+    addresses (this blocks probing of the cloud metadata endpoint);
+  - the token is never logged or traced; it is saved only in a 0600 file inside the container so a
+    restart can re-apply the connection;
+  - the app port is not public; only the HTTPS front door is.
+- **How it starts:** the CI-published GHCR image, plus a Caddy HTTPS sidecar
+  ([deploy/azure-aci.yaml](deploy/azure-aci.yaml)). At start-up the app downloads the DVC-tracked
+  dataset anonymously from the Azure DVC remote, checks its md5 against `dvc.lock`, then trains, gates
+  and promotes a model.
+- **Restarts and state:** the restart policy is `Always`, with liveness and readiness probes. There is
+  no persistent volume, so a restart retrains deterministically from the same data.
 - **Monitoring:** the full monitoring stack (Grafana, Prometheus, Alertmanager to Slack, MLflow UI) runs
   with `docker compose up` (Quick start). Its evidence is in [evidence/runtime/](evidence/runtime/)
   and [evidence/alerting/](evidence/alerting/).
@@ -721,7 +742,7 @@ passed and `nvda-v1` was promoted.
 **What**
 - Deployed the CI-published image to Azure Container Instances in `eastasia` (resource group
   `rg-nvda`, 1 vCPU / 1.5 GB) from [deploy/azure-aci.yaml](deploy/azure-aci.yaml).
-- Public URL: **http://nvda-22i-0928.eastasia.azurecontainer.io:8000** (see [Live demo](#live-demo-public-url)).
+- Public URL: **https://nvda-22i-0928.eastasia.azurecontainer.io** (see [Live demo](#live-demo-public-url)).
 - **Offline inference:** at start-up in offline mode the service now publishes an inference on the
   latest valid dataset bar at `/prediction/latest`. It is not submitted, `target_date` is null because
   the next session is only ever given by the server, and `trained_through ≤ as_of`.
@@ -749,3 +770,54 @@ passed and `nvda-v1` was promoted.
   `/ready` 200 (`nvda-v1`), `/agent/status` `OFFLINE_READY`, and `/prediction/latest` (as of 2018-02-07,
   UP, p = 0.587, with model and data hashes). `/metrics` and `/docs` return 200.
 - **Teardown after the review week:** `az container delete -g rg-nvda -n nvda-22i-0928 --yes`.
+
+### Step 13: Browser connect pop-up on the live link (instructor runs replay against his own server)
+
+**What**
+- `GET /` in a browser serves a dashboard ([src/nvda/static/index.html](src/nvda/static/index.html))
+  that opens a connect pop-up while the service is offline. API clients still get JSON (`/info`).
+- `POST /connect` ([src/nvda/api.py](src/nvda/api.py)) calls `Agent.connect_replay`, which:
+  1. validates the inputs;
+  2. verifies the session with an authenticated `GET /v1/session` (wrong token → 401/403, session
+     mismatch → refused);
+  3. switches the running service to replay;
+  4. starts the same listener and evidence loops used when booting in replay mode.
+- The live deployment gained an HTTPS front door (a Caddy sidecar with a Let's Encrypt certificate).
+  Only ports 80/443 are public.
+
+**Why (justification)**
+- The instructor can point the deployed service at his server from a browser, with no SSH, no Compose
+  and no redeploy.
+- The spec allows connection configuration to change after the freeze, but not thresholds or policy.
+  The form can therefore only set URL, token and session.
+- The listener path is reused rather than duplicated, so connecting via the form behaves exactly like
+  booting with `DATA_MODE=replay`. That includes per-session warm-up, the leakage guard and
+  exactly-once submission.
+- **Security on a public URL:**
+  - an access code stops strangers redirecting the service or submitting under my roll number;
+  - the private/link-local block prevents server-side request forgery against Azure's metadata
+    endpoint;
+  - HTTPS protects the instructor's token in transit.
+
+**Challenges**
+- **Scanners arrived within minutes.** The Caddy logs showed automated scanners (`l9scan`, `ip-aio`)
+  probing the new address almost immediately, which confirmed that an unguarded form would have been
+  abused.
+- **The first deploy left HTTP port 8000 public** next to HTTPS. I redeployed with only 80/443 exposed.
+- **Azure's `httpGet` probes reported healthy `200` responses as failures** and killed the app once
+  during start-up. That would have interrupted a running replay. I switched to `exec` probes (the
+  same check as the Docker `HEALTHCHECK`) with a 120 s initial delay. Verified: 0 restarts.
+
+**Verification**
+- **Tests** (`test_web_connect_switches_offline_service_to_replay`, `test_connect_guards`):
+  - a wrong code, wrong token, wrong session or a URL with `/v1` is refused and changes nothing;
+  - the correct input connects and the listener submits automatically;
+  - a second connect is refused;
+  - the token appears in no trace;
+  - loopback, metadata and private IPs are blocked;
+  - the lock-out works.
+- **Local rehearsal:** the Compose app connected through `POST /connect` to the mock (session
+  `mock-04`). Warm-up realigned the model (nvda-v10), then evt-0001 to evt-0004 were submitted
+  automatically with receipts.
+- **Live:** over HTTPS, `/info` reports `connect_enabled: true`. A wrong access code returns 403, and
+  `http://169.254.169.254` with the correct code returns 400 (blocked).

@@ -152,3 +152,11 @@ not a trading system.
     offline mode only, so a public endpoint can never submit to the instructor API. The cost is about 1
     vCPU and 1.5 GB for a week. The trade-off is no persistent volume, accepted because a restart
     retrains deterministically from the md5-checked DVC data.
+11. **A runtime connect form instead of a redeploy for the instructor's replay.** The spec permits
+    connection-configuration changes after the freeze. A browser form lets the instructor start replay
+    on the live service without shell access. Alternatives rejected:
+    - a redeploy with new env vars, which needs my Azure access;
+    - an unauthenticated form, abusable on a public URL (scanners appeared within minutes).
+    
+    The form is guarded by an access code, an SSRF block on private and link-local addresses, an
+    authenticated session check before switching, and HTTPS. It cannot touch thresholds or policy.
