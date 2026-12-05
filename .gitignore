@@ -1,0 +1,32 @@
+# Secrets / local config
+.env
+*.env
+!.env.example
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Runtime state (lives in Docker volumes; curated exports go to evidence/exports)
+/mlruns/
+/models/
+/runtime/
+/evidence/raw/
+/evidence/*.db
+/evidence/*.db-*
+
+# Data (tracked by DVC, not Git)
+/data/*.csv
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
